@@ -36,6 +36,7 @@ in
     pkgs.fastfetch
     pkgs.gh
     pkgs.jless
+    pkgs.xclip
 
     # ── LSPs & formatters (always) ───────────────────────────────────
     pkgs.lua-language-server
