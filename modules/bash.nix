@@ -12,7 +12,6 @@
     shellAliases = {
       hm = "home-manager";
       ".." = "cd ..";
-      zdev = "zellij --layout ./dev.kdl";
     };
   };
 }

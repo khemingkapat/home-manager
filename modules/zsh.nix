@@ -1,8 +1,7 @@
-{
-  config,
-  pkgs,
-  lib,
-  ...
+{ config
+, pkgs
+, lib
+, ...
 }:
 {
   # ── Extra packages pulled in by this module ──────────────────────────────────
@@ -87,11 +86,12 @@
 
       # home-manager shorthand (kept from your bash config)
       hm = "home-manager";
-      zdev = "zellij --layout ./dev.kdl";
     };
 
     # ── initExtra: runs at the end of the generated .zshrc ───────────────────
     initContent = ''
+      export PATH="$HOME/.local/bin:$PATH"
+
       # ── Completion behaviour ─────────────────────────────────────────────────
       zstyle ':completion:*' menu select
       zstyle ':completion:*' matcher-list 'm:{a-z}={A-Za-z}'
