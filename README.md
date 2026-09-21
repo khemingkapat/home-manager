@@ -8,3 +8,8 @@
 
 --- 
 additional note, I follow the Ksk Royal tutorial to completely remove snap, might find some way to automate it via nix in the future
+
+---
+
+## Project Development Workflow (Zellij + Direnv)
+For managing project development environments without restarting Zellij when editing `flake.nix`, see [Project Workflow Guide](docs/PROJECT_WORKFLOW.md).
