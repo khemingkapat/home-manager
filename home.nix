@@ -67,6 +67,7 @@ in
     ./modules/git.nix
     ./modules/zellij.nix
     ./modules/zsh.nix
+    ./modules/direnv.nix
   ]
   ++ lib.optionals isDesktop [
     # ── desktop only ─────────────────────────────────────────────────

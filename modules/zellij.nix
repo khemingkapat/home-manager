@@ -7,24 +7,26 @@ let
     session_name=$(echo "$PWD" | sed "s|^$HOME/||; s|^/||; s|/|-|g")
 
     # Check if an active (non-exited) session with this name already exists
-    active=$(zellij list-sessions 2>/dev/null | grep -vE "EXITED" | grep -E "^$session_name( |$)" || true)
+    # -n disables ANSI escape codes so grep regex matching succeeds
+    active=$(zellij list-sessions -n 2>/dev/null | grep -vE "EXITED" | grep -E "^$session_name( |$)" || true)
 
     if [ -n "$active" ]; then
       # Session is live — re-attach
       exec zellij attach "$session_name"
     fi
 
-    # No active session — find dev.kdl and start a new one.
-    # zellij 0.44+: --session+--layout adds a tab to an EXISTING session,
-    # so we use --layout alone (gets a random name), then rename it via
-    # a background socket call while zellij runs in the foreground.
+    # Clean up any dead (EXITED) session with the same name before recreating
+    if zellij list-sessions -n 2>/dev/null | grep -E "^$session_name( |$)" >/dev/null; then
+      zellij delete-session "$session_name" >/dev/null 2>&1 || true
+    fi
+
+    # No active session — find dev.kdl and start a new one directly with $session_name.
+    # zellij 0.44+: --session <name> --new-session-with-layout <file> reliably creates
+    # the named session synchronously without background rename hacks.
     _launch() {
       local layout="$1"
       shift
-      # Fire rename in background after zellij has had time to start (no terminal needed)
-      ( sleep 1 && zellij action rename-session "$session_name" 2>/dev/null ) &
-      # Keep zellij in the foreground — exec replaces this shell process
-      exec zellij --layout "$layout" "$@"
+      exec zellij --session "$session_name" --new-session-with-layout "$layout" "$@"
     }
 
     if [ -f "./dev.kdl" ]; then
@@ -42,17 +44,22 @@ let
     done
 
     if [ -n "$target" ]; then
-      cp "$target" ./dev.kdl
-      trap 'rm -f ./dev.kdl' EXIT INT TERM HUP
-      _launch ./dev.kdl "$@"
+      _launch "$target" "$@"
     fi
 
     echo "Error: dev.kdl not found in current or parent directories." >&2
     exit 1
   '';
+
+  denv = pkgs.writeShellScriptBin "denv" ''
+    if direnv exec . true >/dev/null 2>&1; then
+      exec direnv exec . "$@"
+    fi
+    exec "$@"
+  '';
 in
 {
-  home.packages = [ zdev ];
+  home.packages = [ zdev denv ];
 
   programs.zellij = {
     enable = true;
@@ -62,6 +69,7 @@ in
 
   # Manage config.kdl directly so we can add raw KDL keybind blocks
   home.file.".config/zellij/config.kdl".text = ''
+    default_shell "${pkgs.zsh}/bin/zsh"
     copy_command "${if isDesktop then "wl-copy" else "xclip -selection clipboard"}"
     default_layout "compact"
     pane_frames false

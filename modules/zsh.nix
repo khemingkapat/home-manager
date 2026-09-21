@@ -198,6 +198,9 @@
   # fzf — your modules/fzf.nix enables it; this adds the zsh key-binding glue
   programs.fzf.enableZshIntegration = true;
 
+  # direnv — your modules/direnv.nix enables it; this hooks direnv into zsh prompt
+  programs.direnv.enableZshIntegration = true;
+
   # ── Ensure required directories exist before zsh first launches ───────────────
   home.activation.zshDirs = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     mkdir -p "${config.home.homeDirectory}/.local/state/zsh"
