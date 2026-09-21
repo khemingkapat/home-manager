@@ -179,8 +179,8 @@
         ]) # English US
         (lib.hm.gvariant.mkTuple [
           "xkb"
-          "th"
-        ]) # Thai
+          "th+ThaiMnc"
+        ]) # Thai (Manoonchai)
       ];
 
       # Optional: Configure switching behavior
@@ -191,7 +191,7 @@
         ])
         (lib.hm.gvariant.mkTuple [
           "xkb"
-          "th"
+          "th+ThaiMnc"
         ])
       ];
     };
