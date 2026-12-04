@@ -68,6 +68,7 @@ in
     ./modules/zellij.nix
     ./modules/zsh.nix
     ./modules/direnv.nix
+    ./modules/antigravity.nix
   ]
   ++ lib.optionals isDesktop [
     # ── desktop only ─────────────────────────────────────────────────

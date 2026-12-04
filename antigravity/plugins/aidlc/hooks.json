@@ -1,0 +1,25 @@
+{
+  "aidlc-session-state": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python3 ./scripts/session-state.py",
+        "timeout": 10
+      }
+    ]
+  },
+  "aidlc-gate-c-lock": {
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./scripts/guard-locked.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

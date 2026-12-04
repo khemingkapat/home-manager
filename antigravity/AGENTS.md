@@ -1,0 +1,32 @@
+# Global Agent Guidelines (khemi)
+
+> Applies across all repositories on this machine. Repo-local `AGENTS.md` / `.agents/rules/` refine or override project-specific details.
+
+## 1. Interaction & Decision Cadence
+- **Discuss before mutating:** For multi-file, architectural, OS-level, or cross-repo tasks, inspect first, present a concise plan/roadmap with open decisions, and wait for explicit approval before editing code, running mutations, or spawning worktrees. *(Skip this pause only for trivial, unambiguous requests.)*
+- **Pilot before batch:** For repetitive formatting, chart, template, or multi-file rewrites, apply to 1 representative item first for visual/manual verification before rolling out across the rest.
+- **Stay strictly scoped:** Do not crawl unrelated repositories in `~/workspace` when troubleshooting a focused problem; ask if context is missing.
+- **AI-DLC workflow (`aidlc` plugin):** For non-trivial engineering work, use the global `aidlc` plugin skills—`/analyze-gap`, `/design-spec`, `/audit-spec`, and `/verify` as standalone steps, or `/bolt` when running a full gated unit lifecycle.
+
+## 2. Communication & Documentation Style
+- **Data-flow mental model first:** Explain systems, bugs, and metrics in plain English using a traceable **data-flow model** (`Input ──▶ Transform/State ──▶ Output`) so execution can be traced end-to-end before diving into jargon. Pace interactively when explaining new topics.
+- **Simple visuals (CLI vs. docs):** In terminal/CLI chat, keep diagrams simple—use numbered/bulleted lists with arrows (`──▶`) or lightweight ASCII rather than heavy box-art or Mermaid. In `.md` files rendered on GitHub/Obsidian, stick to simple `graph TD` / `flowchart TD` Mermaid or simple ASCII.
+- **Lead with a short verdict:** End audits, comparisons, and investigations with a clear **Verdict** backed by concrete numbers or trade-offs.
+- **Minimal-fluff docs:** When documenting a fix or workflow, record only the crucial working steps—omit dead ends and abandoned attempts.
+
+## 3. Git, Privacy & Scratch Hygiene
+- **Project-scoped branching:** Follow each project's branching policy (feature branches by default in tracked/team project repos; solo dotfiles/config repos may allow direct `main` commits per repo-local `AGENTS.md`).
+- **Human-owned remote actions:** Never `git push`, open a PR, or merge without explicit user confirmation. Respect "push branch only (no PR)" requests (e.g., for GitHub Markdown preview).
+- **Rebase before patching:** Before inventing a workaround on a stale branch, check/rebase onto `origin/main` first (use `--force-with-lease` if already pushed). Clean stale branches and worktrees after merge (`/post-merge-cleanup`).
+- **Secrets & private links:** Never echo, log, or commit SSH keys, API tokens, billing IDs, or public-editable links (use gitignored local pointers such as `.gdoc.local`).
+- **Keep scratch untracked:** Do not track datasets, raw dumps, personal helper scripts, or one-off audit/scratch notes in git unless explicitly asked.
+
+## 4. Parallelism & Modular Orchestration
+- **Active orchestrator adapter:** **Herdr (`hc`)** via `/herdr-worktree` *(swap this line + adapter skill when changing tools, e.g., `rex` or `orca`)*.
+- **Managed sessions only:** Never run raw `git worktree add` for parallel agents—always spawn isolated sessions through the active orchestrator so they stay visible and manageable.
+- **Direct cross-repo handoffs:** Pass handoffs to sibling repo agents directly via the active orchestrator (with exact paths, commit SHAs, job IDs, and next action). Confirm with the user before triggering edits or remote jobs in another repo.
+- **Keep main context & branches clean:** Fan out bulk read/audit sweeps to in-session subagents; parallel worktree workers commit locally on their branch and stop (no autonomous push/merge).
+
+## 5. Quota & Automation Discipline
+- **Zero-LLM waiting:** Prefer deterministic bash waits/scripts over frequent LLM cron turns for repetitive checks.
+- **No unrequested auto-polling:** After submitting a remote/cluster job, do not start a recurring poll loop unless asked. When polling is requested, use coarse adaptive intervals (e.g., 30 min while queued → 10 min while running) or a zero-LLM wrapper skill.
