@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Generic zero-LLM polling adapter with adaptive intervals and built-in presets.
+# Generic zero-LLM polling engine with adaptive intervals and pluggable presets.
+# Presets live in: <script_dir>/presets/<name>.sh
+#
 # Exit codes:
 #   0   = target condition reached (--until matched or --exit-zero succeeded)
 #   2   = terminal failure condition matched (--fail)
 #   124 = timeout reached (--timeout)
 #   1   = invalid arguments
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PRESETS_DIR="${SCRIPT_DIR}/presets"
 
 PRESET=""
 PRESET_TARGET=""
@@ -17,61 +22,71 @@ SLOW_REGEX=""
 EXIT_ZERO=0
 SLOW_INTERVAL=300
 FAST_INTERVAL=60
+SLOW_INTERVAL_SET=0
+FAST_INTERVAL_SET=0
 INTERVAL_OVERRIDE=""
 TIMEOUT=0
 SLURM_CTL=""
 MAX_LINES=5
 
-usage() {
-  cat <<'EOF'
-Usage:
-  poll-wait.sh --cmd '<shell-cmd>' (--until '<regex>' | --exit-zero) [options]
-  poll-wait.sh --preset <slurm|gh-pr|hc-idle> <target> [options]
-
-Options:
-  --cmd <cmd>             Shell command evaluated on each tick
-  --until <regex>         Extended regex indicating success (exit 0)
-  --exit-zero             Treat command exit code 0 as success (exit 0)
-  --fail <regex>          Extended regex indicating terminal failure (exit 2)
-  --slow-when <regex>     Extended regex triggering --slow-interval (e.g. PENDING|QUEUED)
-  --slow-interval <secs>  Sleep seconds when --slow-when matches (default: 300)
-  --fast-interval <secs>  Sleep seconds otherwise (default: 60)
-  --interval <secs>       Fixed sleep seconds (sets both slow & fast intervals)
-  --timeout <secs>        Max wait seconds before exit 124 (default: 0 = unlimited)
-  --slurm-ctl <path>      Explicit path to slurm_ctl.sh (for --preset slurm)
-  --max-lines <n>         Max output lines printed per tick (default: 5)
-  -h, --help              Show this help
-EOF
+list_presets() {
+  if [[ ! -d "$PRESETS_DIR" ]]; then
+    echo "(no presets directory found)"
+    return
+  fi
+  local f name desc
+  for f in "$PRESETS_DIR"/*.sh; do
+    [[ -e "$f" ]] || continue
+    name="$(basename "$f" .sh)"
+    desc="$(grep -m1 '^# desc:' "$f" | sed 's/^# desc:[[:space:]]*//' || true)"
+    printf '  %-14s %s\n' "$name" "$desc"
+  done
 }
 
-find_slurm_ctl() {
-  if [[ -n "$SLURM_CTL" ]]; then
-    echo "$SLURM_CTL"
-    return
-  fi
-  if [[ -x "./.agents/scripts/slurm_ctl.sh" ]]; then
-    echo "./.agents/scripts/slurm_ctl.sh"
-    return
-  fi
-  local dir="$PWD"
-  while [[ "$dir" != "/" ]]; do
-    if [[ -x "$dir/.agents/scripts/slurm_ctl.sh" ]]; then
-      echo "$dir/.agents/scripts/slurm_ctl.sh"
-      return
-    fi
-    dir="$(dirname "$dir")"
+available_preset_names() {
+  local names=() f
+  for f in "$PRESETS_DIR"/*.sh; do
+    [[ -e "$f" ]] || continue
+    names+=("$(basename "$f" .sh)")
   done
-  if command -v slurm_ctl.sh &>/dev/null; then
-    echo "slurm_ctl.sh"
-  elif command -v squeue &>/dev/null || command -v sacct &>/dev/null; then
-    echo "native_slurm"
-  else
-    echo "./.agents/scripts/slurm_ctl.sh"
-  fi
+  local IFS=", "
+  echo "${names[*]}"
+}
+
+usage() {
+  cat <<EOF
+Usage:
+  poll-wait.sh --preset <name> <target> [options]
+  poll-wait.sh --cmd '<shell-cmd>' (--until '<regex>' | --exit-zero) [options]
+  poll-wait.sh --list-presets
+
+Built-in presets (${PRESETS_DIR}):
+$(list_presets)
+
+Options:
+  --preset <name> <target> Use a built-in preset from presets/<name>.sh
+  --list-presets           List available presets and exit
+  --cmd <cmd>              Shell command evaluated on each tick
+  --until <regex>          Extended regex indicating success (exit 0)
+  --exit-zero              Treat command exit code 0 as success (exit 0)
+  --fail <regex>           Extended regex indicating terminal failure (exit 2)
+  --slow-when <regex>      Extended regex triggering --slow-interval (e.g. PENDING|QUEUED)
+  --slow-interval <secs>   Sleep seconds when --slow-when matches (default: 300)
+  --fast-interval <secs>   Sleep seconds otherwise (default: 60)
+  --interval <secs>        Fixed sleep seconds (sets both slow & fast intervals)
+  --timeout <secs>         Max wait seconds before exit 124 (default: 0 = unlimited)
+  --slurm-ctl <path>       Explicit path to slurm_ctl.sh (for --preset slurm)
+  --max-lines <n>          Max output lines printed per tick (default: 5)
+  -h, --help               Show this help
+EOF
 }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --list-presets)
+      list_presets
+      exit 0
+      ;;
     --preset)
       PRESET="${2:-}"
       PRESET_TARGET="${3:-}"
@@ -99,10 +114,12 @@ while [[ $# -gt 0 ]]; do
       ;;
     --slow-interval)
       SLOW_INTERVAL="${2:-300}"
+      SLOW_INTERVAL_SET=1
       shift 2
       ;;
     --fast-interval)
       FAST_INTERVAL="${2:-60}"
+      FAST_INTERVAL_SET=1
       shift 2
       ;;
     --interval)
@@ -133,48 +150,23 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# Configure built-in presets
+# Load pluggable preset from scripts/presets/<name>.sh
 if [[ -n "$PRESET" ]]; then
   if [[ -z "$PRESET_TARGET" ]]; then
     echo "Error: --preset '$PRESET' requires a target argument." >&2
     exit 1
   fi
-  case "$PRESET" in
-    slurm)
-      CTL="$(find_slurm_ctl)"
-      if [[ "$CTL" == "native_slurm" ]]; then
-        CMD="out=\$(sacct -j '${PRESET_TARGET}' --format=JobID,JobName,State,ExitCode -n -P 2>/dev/null | head -n 1 || true); [[ -n \"\$out\" ]] && echo \"\$out\" || squeue -j '${PRESET_TARGET}' -o '%i|%j|%T|%M' -h 2>/dev/null || true"
-      else
-        CMD="'${CTL}' status '${PRESET_TARGET}'"
-      fi
-      UNTIL_REGEX="${UNTIL_REGEX:-${PRESET_TARGET}\\|.*\\|COMPLETED(\\| |\\||\$)}"
-      FAIL_REGEX="${FAIL_REGEX:-${PRESET_TARGET}\\|.*\\|(FAILED|TIMEOUT|CANCELLED|OUT_OF_MEMORY|NODE_FAIL|PREEMPTED|BOOT_FAIL|DEADLINE)(\\||\$)}"
-      SLOW_REGEX="${SLOW_REGEX:-PENDING|CONFIGURING|RESIZING}"
-      ;;
-    gh-pr)
-      CMD="out=\$(gh pr checks '${PRESET_TARGET}' 2>&1); rc=\$?; echo \"\$out\"; if [[ \$rc -eq 0 ]]; then echo '__GH_PR_PASS__'; elif [[ \$rc -eq 8 ]]; then echo '__GH_PR_PENDING__'; else echo '__GH_PR_FAIL__'; fi"
-      UNTIL_REGEX="${UNTIL_REGEX:-__GH_PR_PASS__}"
-      FAIL_REGEX="${FAIL_REGEX:-__GH_PR_FAIL__}"
-      SLOW_REGEX="${SLOW_REGEX:-__GH_PR_PENDING__}"
-      if [[ -z "$INTERVAL_OVERRIDE" ]]; then
-        SLOW_INTERVAL=45
-        FAST_INTERVAL=30
-      fi
-      ;;
-    hc-idle)
-      CMD="hc get '${PRESET_TARGET}'"
-      UNTIL_REGEX="${UNTIL_REGEX:-\\b(idle|done|exited)\\b}"
-      SLOW_REGEX="${SLOW_REGEX:-\\bworking\\b}"
-      if [[ -z "$INTERVAL_OVERRIDE" ]]; then
-        SLOW_INTERVAL=30
-        FAST_INTERVAL=15
-      fi
-      ;;
-    *)
-      echo "Error: unknown preset '$PRESET' (expected: slurm, gh-pr, hc-idle)" >&2
-      exit 1
-      ;;
-  esac
+  if [[ ! "$PRESET" =~ ^[a-zA-Z0-9_-]+$ ]]; then
+    echo "Error: invalid preset name '$PRESET'." >&2
+    exit 1
+  fi
+  PRESET_FILE="${PRESETS_DIR}/${PRESET}.sh"
+  if [[ ! -f "$PRESET_FILE" ]]; then
+    echo "Error: unknown preset '$PRESET' (expected: $(available_preset_names))" >&2
+    exit 1
+  fi
+  # shellcheck source=/dev/null
+  source "$PRESET_FILE"
 fi
 
 if [[ -n "$INTERVAL_OVERRIDE" ]]; then
@@ -183,7 +175,7 @@ if [[ -n "$INTERVAL_OVERRIDE" ]]; then
 fi
 
 if [[ -z "$CMD" ]]; then
-  echo "Error: provide --cmd or --preset." >&2
+  echo "Error: provide --preset or --cmd." >&2
   usage >&2
   exit 1
 fi
