@@ -80,12 +80,21 @@ return {
         "<space>dr",
         function()
           local gs = require("gitsigns")
-          gs.reset_base(true)
-          gs.toggle_linehl(false)
-          gs.toggle_deleted(false)
-          vim.notify("gitsigns: review mode off (reset to working tree)", vim.log.levels.INFO)
+          local cfg = require("gitsigns.config").config
+          local enabling = not (cfg.linehl or cfg.show_deleted)
+          if enabling then
+            gs.change_base("HEAD~1", true)
+            gs.toggle_linehl(true)
+            gs.toggle_deleted(true)
+            vim.notify("gitsigns: review mode ON (HEAD~1)", vim.log.levels.INFO)
+          else
+            gs.reset_base(true)
+            gs.toggle_linehl(false)
+            gs.toggle_deleted(false)
+            vim.notify("gitsigns: review mode OFF (working tree)", vim.log.levels.INFO)
+          end
         end,
-        desc = "Diff: Exit review mode (reset base + inline diff)",
+        desc = "Diff: Toggle inline review mode (HEAD~1 <-> working tree)",
       },
     },
   },
