@@ -35,22 +35,22 @@ return {
       })
 
       local select_keymaps = {
-        { "aa", "@parameter.outer" },
-        { "ia", "@parameter.inner" },
-        { "af", "@function.outer" },
-        { "if", "@function.inner" },
-        { "ac", "@class.outer" },
-        { "ic", "@class.inner" },
-        { "ii", "@conditional.inner" },
-        { "ai", "@conditional.outer" },
-        { "il", "@loop.inner" },
-        { "al", "@loop.outer" },
+        { "aa", "@parameter.outer", "Outer parameter" },
+        { "ia", "@parameter.inner", "Inner parameter" },
+        { "af", "@function.outer", "Outer function" },
+        { "if", "@function.inner", "Inner function" },
+        { "ac", "@class.outer", "Outer class" },
+        { "ic", "@class.inner", "Inner class" },
+        { "ii", "@conditional.inner", "Inner conditional" },
+        { "ai", "@conditional.outer", "Outer conditional" },
+        { "il", "@loop.inner", "Inner loop" },
+        { "al", "@loop.outer", "Outer loop" },
       }
 
       for _, map in ipairs(select_keymaps) do
         vim.keymap.set({ "x", "o" }, map[1], function()
           require("nvim-treesitter-textobjects.select").select_textobject(map[2], "textobjects")
-        end)
+        end, { desc = "Treesitter: " .. map[3] })
       end
     end,
   },
