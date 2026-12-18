@@ -1,6 +1,6 @@
 # Modular Code Review & Commit-Signing Workflow (Pilot Plan)
 
-> **Status:** Ready to pilot (`nvim/` cleaned and sanitized).  
+> **Status:** Active pilot (Phase 1 shipped; Phase 2 in progress on `kv_bench/streamingllm`).  
 > **Core principle:** Agents write code fast; the human superpower is **reading whole modules and verifying invariants** before spending expensive compute (e.g., Slurm GPU runs).
 
 ---
@@ -12,10 +12,10 @@
         ──▶ Agent implements + writes focused smoke/invariant tests
         ──▶ Unsigned `git commit` (draft / unverified)
 
-2. Open the FULL module in the 3-Pane Neovim Cockpit (inside Herdr)
-        ──▶ Left (Toggle): LSP/Treesitter TOC  |  Agent Data-Flow Map (`file:line` jumps)
-        ──▶ Center: Full module source (read invariants, definitions, call hierarchy)
-        ──▶ Right: Interactive Agent REPL (`agy` / `pi` via `chansend` on visual selection)
+2. Open the FULL module in the 2-Pane Neovim Cockpit (inside Herdr)
+        ──▶ Left: Full module source + on-demand TOC overlay (`<space>o`, LSP/Treesitter)
+        ──▶ Right: Interactive Agent REPL (`<space>ac` opens `agy` / `pi`; `<space>as` sends `@file#Lstart-Lend`)
+        ──▶ Jump back to code in 1 step (`Ctrl+w h`) or enter terminal Normal mode (`<Esc><Esc>`)
 
 3. Human Sign-Off Gate
         ──▶ Only when module invariants are verified: `git commit -S` or `git merge --no-ff -S`
@@ -58,45 +58,39 @@ Layer 3: Swappable Agent Engine (runs in right-pane REPL)
 
 ---
 
-## 4. Neovim 3-Pane Modular Review Cockpit
+## 4. Neovim 2-Pane Modular Review Cockpit
+
+*(Pilot finding on 13" laptop: 3 vertical panes crushes code to ~5 columns — 2 panes max + on-demand overlays is the real sweet spot.)*
 
 ```text
-[ Left: Nav (Toggle) ]   ──(Enter / gF)──▶   [ Center: Full Module Code ]   ──(visual + send)──▶   [ Right: Agent REPL ]
- • LSP/TS TOC (100% deterministic)            • Ground-truth source code                             • `agy` or `pi` TUI
- • Data-Flow Map (agent-synthesized)          • Invariants, defs, callers                            • Q&A on exact lines
+[ Left: Full Module Code ]   ──(visual + <space>as)──▶   [ Right: Agent REPL (<space>ac) ]
+ • `<space>o`  LSP symbol TOC overlay (zero-LLM)          • `agy` (or `pi`) TUI
+ • `<space>ci` / `<space>co` LSP call hierarchy           • Plain-English Q&A on exact lines
+ • `Ctrl+w h` jumps back here from REPL                   • `<Esc><Esc>` for terminal Normal mode
 ```
 
 Strict separation of responsibilities:
-1. **Hierarchical TOC (Modules ──▶ Files ──▶ Functions/Signatures):** 100% deterministic via **LSP + Treesitter** (zero LLM involvement; cannot hallucinate symbols or line numbers).
-2. **Data-Flow Map (`Input ──▶ Transform/State ──▶ Output`):** Agent-synthesized semantic hops anchored to exact `path/to/file:line` references, verified by jumping into real code (`gF`).
-3. **Interactive Agent REPL (`iron.nvim`-style):** Native Neovim `:terminal` right split + `vim.fn.chansend` (~40 lines of Lua, zero plugins). Highlight any code block in the Center pane ──▶ send `@relative/path:Lstart-Lend` into the right-pane prompt (without auto-submitting Enter) ──▶ type your review question directly.
+1. **Hierarchical TOC & Call Graph:** 100% deterministic via **LSP + Treesitter** (zero LLM involvement; opens with `<space>o` inside Neovim).
+2. **Data-Flow Explanation (`Input ──▶ Transform/State ──▶ Output`):** Ask `agy` in the right pane directly (or open a scratch Data-Flow Map in the left pane and jump via `gF`).
+3. **Interactive Agent REPL (`iron.nvim`-style):** Native Neovim `:terminal` right split + `vim.fn.chansend` (`nvim/lua/config/agent_repl.lua`, zero plugins).
 
 ---
 
 ## 5. Phased Rollout Plan
 
-### Phase 1 — Interactive Agent REPL Bridge (`agent_repl.lua`, zero plugins)
-- Add `nvim/lua/config/agent_repl.lua` (~40 lines of native Lua):
-  - `<space>ac`: open/toggle `agy` (configurable command, so `pi` works too) in a right vertical `:terminal` split.
-  - `<space>as` (visual mode): send `@relative/path:Lstart-Lend` into the REPL input without pressing Enter and focus the pane.
-- **Exit criterion:** Empirically verify inside Herdr + Neovim that `agy` TUI receives `chansend` cleanly and feels natural for live Q&A on selected lines.
+### Phase 1 — Interactive Agent REPL Bridge (`agent_repl.lua`, zero plugins) ✅
+- Shipped `nvim/lua/config/agent_repl.lua`: `<space>ac` toggles `agy` with injected plain-English review prompt, `<space>as` sends `@file#Lstart-Lend`, `Ctrl+w h` jumps straight back to code, `<Esc><Esc>` enters terminal Normal mode.
 
-### Phase 2 — First Real Module Review Pilot (Zero Review Plugins)
-- Pick **1 real module** (e.g., a single technique in `kv_bench` or another active repo).
-- Review end-to-end using:
-  - **Left (deterministic TOC):** existing `:Telescope lsp_document_symbols`, `:Telescope lsp_workspace_symbols`, and `:lua vim.lsp.buf.incoming_calls()` / `outgoing_calls()`.
-  - **Left (Data-Flow Map):** agent-generated scratch map (`Input ──▶ Transform/State ──▶ Output` with `file:line` jumps via `gF`).
-  - **Center:** full module code.
-  - **Right:** `agent_repl.lua` (`<space>ac` / `<space>as`) to interrogate edge cases.
-- Complete 1 human sign-off commit (`git commit -S`) using existing SSH signing in `modules/git.nix`.
-- **Exit criterion:** Confirms the loop catches invariant bugs faster than diff review and identifies exact Left-pane friction.
+### Phase 2 — First Real Module Review Pilot (`kv_bench/streamingllm`, zero new plugins) 🔄
+- Pilot the 2-pane loop using only existing plugins:
+  - **TOC:** `<space>o` (`Telescope lsp_document_symbols`) + `<space>ci`/`<space>co` (LSP call hierarchy).
+  - **REPL:** `<space>ac` / `<space>as` on `src/techniques/streamingllm.py` and `src/techniques/streaming_cache.py`.
+  - **Sign-off:** 1 opt-in `git commit -S` using existing SSH signing in `modules/git.nix`.
+- **Exit criterion:** Determine whether flat Telescope symbols (`<space>o`) are sufficient or whether an indented tree (`aerial.nvim`) is genuinely needed.
 
-### Phase 3 — Left-Pane Polish (Minimal Proven Neovim Plugins)
-- Only after Phase 2 validates the loop, add lightweight plugins + keymaps under `nvim/lua/config/plugins/`:
-  - Persistent live LSP/Treesitter TOC sidebar (`aerial.nvim`).
-  - Branch/commit diff review (`diffview.nvim`).
-  - Dedicated keymaps for LSP call hierarchy (`incoming_calls` / `outgoing_calls`) in `nvim/lua/config/plugins/lsp.lua`.
-- **Exit criterion:** Seamless keyboard toggle between live TOC, Data-Flow Map, diff view, and full-module reading.
+### Phase 3 — Optional Neovim Upgrades (Only if Phase 2 Proves the Need)
+- Indented LSP/Treesitter tree overlay (`aerial.nvim` in float mode) — only if Telescope's flat list falls short or Treesitter fallback is needed.
+- Branch/commit diff review (`diffview.nvim`).
 
 ### Phase 4 — Portable Skill & Optional Hardening (Only if Earned)
 - **4A — Portable `/review-map` Skill (Layer 2):** Codify the Data-Flow Map prompt/template into a reusable skill once the format stabilizes in Phases 2–3.
