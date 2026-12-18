@@ -25,6 +25,7 @@ return {
       local tsb = require("telescope.builtin")
       vim.keymap.set("n", "<space>ff", tsb.find_files, { desc = "Telescope: Find files" })
       vim.keymap.set("n", "<space>fh", tsb.help_tags, { desc = "Telescope: Help tags" })
+      vim.keymap.set("n", "<space>o", tsb.lsp_document_symbols, { desc = "Telescope: Document symbols (TOC)" })
 
       require("config.telescope.multigrep").setup()
     end,

@@ -36,6 +36,8 @@ return {
           map("<space>gr", vim.lsp.buf.references, "LSP: References")
           map("<space>rn", vim.lsp.buf.rename, "LSP: Rename symbol")
           map("<space>em", vim.diagnostic.open_float, "LSP: Show diagnostic")
+          map("<space>ci", vim.lsp.buf.incoming_calls, "LSP: Incoming calls")
+          map("<space>co", vim.lsp.buf.outgoing_calls, "LSP: Outgoing calls")
         end,
       })
     end,
