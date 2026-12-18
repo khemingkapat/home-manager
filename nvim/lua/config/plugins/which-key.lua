@@ -6,8 +6,11 @@ return {
       delay = 600,
       spec = {
         { "<space>a", group = "Agent REPL" },
+        { "<space>c", group = "LSP Calls" },
+        { "<space>d", group = "Diff / Review" },
         { "<space>f", group = "Find / Format" },
         { "<space>g", group = "LSP Goto" },
+        { "<space>h", group = "Git Hunks" },
         { "<space>s", group = "Split / Terminal" },
         { "gr",       group = "LSP (built-in)" },
       },

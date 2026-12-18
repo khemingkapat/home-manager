@@ -13,12 +13,14 @@
         ──▶ Unsigned `git commit` (draft / unverified)
 
 2. Open the FULL module in the 2-Pane Neovim Cockpit (inside Herdr)
-        ──▶ Left: Full module source + on-demand TOC overlay (`<space>o`, LSP/Treesitter)
+        ──▶ Left: Full module source + `<space>t` (hierarchical tree) / `<space>o`/`<space>O` (fuzzy jump)
+        ──▶ Diff (1-pane inline): `<space>dV` (Telescope changed files in `HEAD~1` + `gitsigns` inline hunks via `]c`/`[c`/`<space>hp`)
         ──▶ Right: Interactive Agent REPL (`<space>ac` opens `agy` / `pi`; `<space>as` sends `@file#Lstart-Lend`)
         ──▶ Jump back to code in 1 step (`Ctrl+w h`) or enter terminal Normal mode (`<Esc><Esc>`)
 
-3. Human Sign-Off Gate
-        ──▶ Only when module invariants are verified: `git commit -S` or `git merge --no-ff -S`
+3. Human Sign-Off Gate (before pushing / merging on GitHub Web UI)
+        ──▶ Sign off on the reviewed agent commit: `git commit --amend -S --no-edit`
+            (or stamp a reviewed multi-commit PR: `git commit --allow-empty -S -m "chore: human review sign-off"`)
         ──▶ Signature means: "Human-read, invariant-checked, safe to run/merge"
 ```
 
@@ -32,8 +34,8 @@ Current baseline in `modules/git.nix`:
 
 Rules for this workflow:
 - **Keep `commit.gpgsign = false`** so coding-agent commits remain unsigned drafts by default.
-- **Sign only at the human review boundary:** squash/amend (`git commit -S`) or merge (`git merge --no-ff -S`) after reviewing the module.
-- **Optional hard enforcement later (Phase 4A):** switch `user.signingkey` to a dedicated passphrase-protected signing key (e.g., `~/.ssh/id_ed25519_signing`, not permanently unlocked in `ssh-agent`) so agents cannot sign silently even if `-S` is passed.
+- **Sign only at the human review boundary (before push / GitHub PR merge):** amend the reviewed commit (`git commit --amend -S --no-edit`) or add a signed review stamp (`git commit --allow-empty -S -m "chore: human review sign-off"`). Verify with `git log --show-signature -n 5`.
+- **Optional hard enforcement later (Phase 4B):** switch `user.signingkey` to a dedicated passphrase-protected signing key (e.g., `~/.ssh/id_ed25519_signing`, not permanently unlocked in `ssh-agent`) so agents cannot sign silently even if `-S` is passed.
 
 ---
 
@@ -64,14 +66,17 @@ Layer 3: Swappable Agent Engine (runs in right-pane REPL)
 
 ```text
 [ Left: Full Module Code ]   ──(visual + <space>as)──▶   [ Right: Agent REPL (<space>ac) ]
- • `<space>o`  LSP symbol TOC overlay (zero-LLM)          • `agy` (or `pi`) TUI
- • `<space>ci` / `<space>co` LSP call hierarchy           • Plain-English Q&A on exact lines
+ • `<space>t`  Hierarchical tree (`aerial.nvim` float, `<Esc><Esc>` closes)
+ • `<space>o` / `<space>O`  Fuzzy file / repo outline (Telescope)
+ • `<space>ci` / `<space>co` LSP call hierarchy
+ • `<space>dV` / `<space>dv` / `<space>dr` Telescope changed files + `gitsigns` base (`HEAD~1` / working tree / reset)
+ • `]c` / `[c` / `<space>hp` Jump git hunks & preview old lines inline (no split)
  • `Ctrl+w h` jumps back here from REPL                   • `<Esc><Esc>` for terminal Normal mode
 ```
 
 Strict separation of responsibilities:
-1. **Hierarchical TOC & Call Graph:** 100% deterministic via **LSP + Treesitter** (zero LLM involvement; opens with `<space>o` inside Neovim).
-2. **Data-Flow Explanation (`Input ──▶ Transform/State ──▶ Output`):** Ask `agy` in the right pane directly (or open a scratch Data-Flow Map in the left pane and jump via `gF`).
+1. **Hierarchical TOC & Call Graph:** 100% deterministic via **LSP + Treesitter** (`<space>t`, `<space>o`, `<space>O`, `<space>ci`, `<space>co`).
+2. **Inline Diff Review (1 pane):** Telescope picks changed files (`<space>dV` / `<space>dv`) and `gitsigns.nvim` highlights hunks inline inside the real code buffer (`]c`, `[c`, `<space>hp`) so `agy` keeps the right half of the screen.
 3. **Interactive Agent REPL (`iron.nvim`-style):** Native Neovim `:terminal` right split + `vim.fn.chansend` (`nvim/lua/config/agent_repl.lua`, zero plugins).
 
 ---
@@ -81,16 +86,12 @@ Strict separation of responsibilities:
 ### Phase 1 — Interactive Agent REPL Bridge (`agent_repl.lua`, zero plugins) ✅
 - Shipped `nvim/lua/config/agent_repl.lua`: `<space>ac` toggles `agy` with injected plain-English review prompt, `<space>as` sends `@file#Lstart-Lend`, `Ctrl+w h` jumps straight back to code, `<Esc><Esc>` enters terminal Normal mode.
 
-### Phase 2 — First Real Module Review Pilot (`kv_bench/streamingllm`, zero new plugins) 🔄
-- Pilot the 2-pane loop using only existing plugins:
-  - **TOC:** `<space>o` (`Telescope lsp_document_symbols`) + `<space>ci`/`<space>co` (LSP call hierarchy).
-  - **REPL:** `<space>ac` / `<space>as` on `src/techniques/streamingllm.py` and `src/techniques/streaming_cache.py`.
-  - **Sign-off:** 1 opt-in `git commit -S` using existing SSH signing in `modules/git.nix`.
-- **Exit criterion:** Determine whether flat Telescope symbols (`<space>o`) are sufficient or whether an indented tree (`aerial.nvim`) is genuinely needed.
+### Phase 2 — First Real Module Review Pilot (`kv_bench/streamingllm`) ✅
+- Validated 2-pane layout on 13" screen, fixed Python/Bash/JSON/TOML/YAML Treesitter parsers + highlight queries, and added filtered Telescope `<space>o`/`<space>O` + LSP call hierarchy `<space>ci`/`<space>co`.
 
-### Phase 3 — Optional Neovim Upgrades (Only if Phase 2 Proves the Need)
-- Indented LSP/Treesitter tree overlay (`aerial.nvim` in float mode) — only if Telescope's flat list falls short or Treesitter fallback is needed.
-- Branch/commit diff review (`diffview.nvim`).
+### Phase 3 — Hierarchical Tree & 1-Pane Inline Diff (`aerial.nvim` + `gitsigns.nvim`) ✅
+- Added `aerial.nvim` float (`<space>t`, `<Esc><Esc>` close) for indented `Class ──▶ method` structure + Treesitter fallback.
+- Added `gitsigns.nvim` + Telescope changed-files picker (`<space>dV`, `<space>dv`, `<space>dr`, `]c`/`[c`, `<space>hp`) for 1-pane inline commit/branch review alongside `agy`.
 
 ### Phase 4 — Portable Skill & Optional Hardening (Only if Earned)
 - **4A — Portable `/review-map` Skill (Layer 2):** Codify the Data-Flow Map prompt/template into a reusable skill once the format stabilizes in Phases 2–3.

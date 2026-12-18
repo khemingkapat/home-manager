@@ -1,0 +1,94 @@
+return {
+  {
+    "lewis6991/gitsigns.nvim",
+    event = { "BufReadPre", "BufNewFile" },
+    opts = {
+      signs = {
+        add = { text = "▎" },
+        change = { text = "▎" },
+        delete = { text = "" },
+        topdelete = { text = "" },
+        changedelete = { text = "▎" },
+      },
+      on_attach = function(bufnr)
+        local gs = require("gitsigns")
+        local map = function(mode, lhs, rhs, desc)
+          vim.keymap.set(mode, lhs, rhs, { buffer = bufnr, desc = desc })
+        end
+
+        map("n", "]c", function()
+          if vim.wo.diff then
+            vim.cmd.normal({ "]c", bang = true })
+          else
+            gs.nav_hunk("next")
+          end
+        end, "Git: Next hunk")
+
+        map("n", "[c", function()
+          if vim.wo.diff then
+            vim.cmd.normal({ "[c", bang = true })
+          else
+            gs.nav_hunk("prev")
+          end
+        end, "Git: Previous hunk")
+
+        map("n", "<space>hp", gs.preview_hunk_inline, "Git: Preview hunk inline")
+        map("n", "<space>hl", gs.toggle_linehl, "Git: Toggle full-line diff highlight")
+        map("n", "<space>hb", gs.toggle_current_line_blame, "Git: Toggle line blame")
+      end,
+    },
+    config = function(_, opts)
+      require("gitsigns").setup(opts)
+
+      local function set_diff_hl()
+        vim.api.nvim_set_hl(0, "GitSignsChange", { fg = "#e0af68" })
+        vim.api.nvim_set_hl(0, "GitSignsChangeLn", { bg = "#3b3220" })
+      end
+      set_diff_hl()
+      vim.api.nvim_create_autocmd("ColorScheme", {
+        group = vim.api.nvim_create_augroup("custom-gitsigns-hl", { clear = true }),
+        callback = set_diff_hl,
+      })
+    end,
+    keys = {
+      {
+        "<space>dv",
+        function()
+          local gs = require("gitsigns")
+          gs.reset_base(true)
+          gs.toggle_linehl(true)
+          gs.toggle_deleted(true)
+          require("telescope.builtin").git_status({ layout_strategy = "horizontal" })
+        end,
+        desc = "Diff: Working tree files (Telescope)",
+      },
+      {
+        "<space>dV",
+        function()
+          local gs = require("gitsigns")
+          gs.change_base("HEAD~1", true)
+          gs.toggle_linehl(true)
+          gs.toggle_deleted(true)
+          require("telescope.builtin").find_files({
+            prompt_title = "Changed Files (HEAD~1..HEAD)",
+            layout_strategy = "horizontal",
+            layout_config = { height = 0.85, width = 0.85 },
+            find_command = { "git", "diff", "--name-only", "HEAD~1", "HEAD" },
+          })
+        end,
+        desc = "Diff: Review latest commit HEAD~1 (Telescope)",
+      },
+      {
+        "<space>dr",
+        function()
+          local gs = require("gitsigns")
+          gs.reset_base(true)
+          gs.toggle_linehl(false)
+          gs.toggle_deleted(false)
+          vim.notify("gitsigns: review mode off (reset to working tree)", vim.log.levels.INFO)
+        end,
+        desc = "Diff: Exit review mode (reset base + inline diff)",
+      },
+    },
+  },
+}
