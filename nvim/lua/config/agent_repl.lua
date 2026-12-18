@@ -177,11 +177,48 @@ local function queue_comment(bufnr, ref, mark_line)
     return
   end
 
-  vim.ui.input({ prompt = "Review comment (" .. ref .. "): " }, function(input)
-    if not input or vim.trim(input) == "" then
+  local existing, existing_idx
+  for idx, item in ipairs(comments) do
+    if item.bufnr == bufnr and item.ref == ref then
+      existing, existing_idx = item, idx
+      break
+    end
+  end
+
+  local prompt = existing
+    and ("Edit comment (" .. ref .. ", clear to delete): ")
+    or ("Review comment (" .. ref .. "): ")
+
+  vim.ui.input({ prompt = prompt, default = existing and existing.text or "" }, function(input)
+    if input == nil then
       return
     end
+
     local text = vim.trim(input)
+    if existing then
+      if text == "" then
+        if vim.api.nvim_buf_is_valid(bufnr) then
+          pcall(vim.api.nvim_buf_del_extmark, bufnr, comment_ns, existing.ext_id)
+        end
+        table.remove(comments, existing_idx)
+        vim.notify(string.format("Removed comment (%s)", ref), vim.log.levels.INFO)
+        return
+      end
+
+      existing.text = text
+      vim.api.nvim_buf_set_extmark(bufnr, comment_ns, mark_line - 1, 0, {
+        id = existing.ext_id,
+        virt_text = { { "  [review] " .. text, "DiagnosticWarn" } },
+        virt_text_pos = "eol",
+      })
+      vim.notify(string.format("Updated comment (%s)", ref), vim.log.levels.INFO)
+      return
+    end
+
+    if text == "" then
+      return
+    end
+
     local ext_id = vim.api.nvim_buf_set_extmark(bufnr, comment_ns, mark_line - 1, 0, {
       virt_text = { { "  [review] " .. text, "DiagnosticWarn" } },
       virt_text_pos = "eol",
