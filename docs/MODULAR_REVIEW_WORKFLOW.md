@@ -35,7 +35,7 @@ Current baseline in `modules/git.nix`:
 Rules for this workflow:
 - **Keep `commit.gpgsign = false`** so coding-agent commits remain unsigned drafts by default.
 - **Sign only at the human review boundary (before push / GitHub PR merge):** amend the reviewed commit (`git commit --amend -S --no-edit`) or add a signed review stamp (`git commit --allow-empty -S -m "chore: human review sign-off"`). Verify with `git log --show-signature -n 5`.
-- **Optional hard enforcement later (Phase 4B):** switch `user.signingkey` to a dedicated passphrase-protected signing key (e.g., `~/.ssh/id_ed25519_signing`, not permanently unlocked in `ssh-agent`) so agents cannot sign silently even if `-S` is passed.
+- **Optional hard enforcement later (Phase 4B):** switch `user.signingkey` to a dedicated passphrase-protected signing key (e.g., `~/.ssh/signing/id_ed25519_signing`, outside top-level `~/.ssh/` so `gcr-ssh-agent` never auto-loads it) so agents cannot sign silently even if `-S` is passed.
 
 ---
 
@@ -96,5 +96,5 @@ Strict separation of responsibilities:
 
 ### Phase 4 — Portable Skill & Optional Hardening (Only if Earned)
 - **4A — Portable `/review-map` Skill (Layer 2):** Codify the Data-Flow Map prompt/template into a reusable skill once the format stabilizes in Phases 2–3.
-- **4B — Dedicated Signing Key:** Switch `user.signingkey` in `modules/git.nix` to a passphrase-protected `~/.ssh/id_ed25519_signing` (not permanently unlocked in `ssh-agent`).
+- **4B — Dedicated Signing Key:** Switch `user.signingkey` in `modules/git.nix` to a passphrase-protected `~/.ssh/signing/id_ed25519_signing` (kept in a subdirectory so `gcr-ssh-agent` never auto-loads or caches it).
 - **4C — Inline `agy acp` (Optional):** Only if the native terminal REPL ever hits a ceiling that requires structured ACP protocol features.

@@ -129,7 +129,7 @@ local function sign_head()
   end
 
   -- Run interactively in a small bottom terminal so passphrase-protected
-  -- signing keys (`~/.ssh/id_ed25519_signing`) can prompt on the TTY.
+  -- signing keys (`~/.ssh/signing/id_ed25519_signing`) can prompt on the TTY.
   local buf = vim.api.nvim_create_buf(false, true)
   vim.cmd("botright 8split")
   local win = vim.api.nvim_get_current_win()
