@@ -183,7 +183,7 @@ end
 local function review_title()
   local done, total = count_reviewed()
   return string.format(
-    "Review (%s) %d/%d  [<Tab> mark | <C-s> sign]",
+    "Review (%s) %d/%d  [<Space> mark | <C-s> sign]",
     review_state.label,
     done,
     total
@@ -238,8 +238,7 @@ local function open_review(base, label)
           vim.schedule(sign_head)
         end
 
-        map("i", "<Tab>", toggle_current)
-        map("n", "<Tab>", toggle_current)
+        map("n", "<Space>", toggle_current, { nowait = true })
         map("i", "<C-s>", trigger_sign)
         map("n", "<C-s>", trigger_sign)
         return true

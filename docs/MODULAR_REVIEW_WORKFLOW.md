@@ -69,7 +69,7 @@ Layer 3: Swappable Agent Engine (runs in right-pane REPL)
  • `<space>t`  Hierarchical tree (`aerial.nvim` float, `<Esc><Esc>` closes)
  • `<space>o` / `<space>O`  Fuzzy file / repo outline (Telescope)
  • `<space>ci` / `<space>co` LSP call hierarchy
- • `<space>dv` / `<space>dV` / `<space>dr` Review checklist (`<Tab>` mark `[x]`, `<C-s>` confirm & sign `-S`)
+ • `<space>dv` / `<space>dV` / `<space>dr` Review checklist (`<Space>` in normal mode to mark `[x]`, `<C-s>` confirm & sign `-S`)
  • `]c` / `[c` / `<space>hp` Jump git hunks & preview old lines inline (no split)
  • `<space>am` / `<space>aS` Queue inline `[review]` comments across files & send numbered batch to `agy`
  • `Ctrl+w h` jumps back here from REPL                   • `<Esc><Esc>` for terminal Normal mode
