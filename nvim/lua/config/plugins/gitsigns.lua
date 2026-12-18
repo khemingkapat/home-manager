@@ -58,7 +58,7 @@ return {
           gs.reset_base(true)
           gs.toggle_linehl(true)
           gs.toggle_deleted(true)
-          require("telescope.builtin").git_status({ layout_strategy = "horizontal" })
+          require("telescope.builtin").git_status()
         end,
         desc = "Diff: Working tree files (Telescope)",
       },
@@ -71,8 +71,6 @@ return {
           gs.toggle_deleted(true)
           require("telescope.builtin").find_files({
             prompt_title = "Changed Files (HEAD~1..HEAD)",
-            layout_strategy = "horizontal",
-            layout_config = { height = 0.85, width = 0.85 },
             find_command = { "git", "diff", "--name-only", "HEAD~1", "HEAD" },
           })
         end,

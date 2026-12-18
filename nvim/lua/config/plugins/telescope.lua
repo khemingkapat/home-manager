@@ -8,14 +8,14 @@ return {
     config = function()
       local telescope = require("telescope")
       telescope.setup({
-        pickers = {
-          find_files = {
-            layout_strategy = "bottom_pane",
-            layout_config = {
-              height = 0.5,
-              width = 0.8,
-            },
+        defaults = {
+          layout_strategy = "horizontal",
+          layout_config = {
+            height = 0.85,
+            width = 0.85,
           },
+        },
+        pickers = {
           help_tags = { theme = "ivy" },
         },
       })
