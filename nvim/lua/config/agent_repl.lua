@@ -172,8 +172,7 @@ function M.send_line()
   end
 end
 
-local function queue_comment_for_range(bufnr, l1, l2)
-  local ref = build_ref(l1, l2)
+local function queue_comment(bufnr, ref, mark_line)
   if not ref then
     return
   end
@@ -183,7 +182,7 @@ local function queue_comment_for_range(bufnr, l1, l2)
       return
     end
     local text = vim.trim(input)
-    local ext_id = vim.api.nvim_buf_set_extmark(bufnr, comment_ns, l1 - 1, 0, {
+    local ext_id = vim.api.nvim_buf_set_extmark(bufnr, comment_ns, mark_line - 1, 0, {
       virt_text = { { "  [review] " .. text, "DiagnosticWarn" } },
       virt_text_pos = "eol",
     })
@@ -204,15 +203,21 @@ function M.add_comment_visual()
   if l1 > l2 then
     l1, l2 = l2, l1
   end
+  local ref = build_ref(l1, l2)
   local esc = vim.api.nvim_replace_termcodes("<Esc>", true, false, true)
   vim.api.nvim_feedkeys(esc, "nx", false)
-  queue_comment_for_range(bufnr, l1, l2)
+  queue_comment(bufnr, ref, l1)
 end
 
-function M.add_comment_line()
+function M.add_comment_file()
   local bufnr = vim.api.nvim_get_current_buf()
-  local line = vim.fn.line(".")
-  queue_comment_for_range(bufnr, line, line)
+  local name = vim.api.nvim_buf_get_name(bufnr)
+  if name == "" then
+    vim.notify("agent_repl: current buffer has no file path", vim.log.levels.WARN)
+    return
+  end
+  local rel = vim.fn.fnamemodify(name, ":.")
+  queue_comment(bufnr, "@" .. rel, 1)
 end
 
 function M.clear_comments()
@@ -249,7 +254,7 @@ function M.setup()
   vim.keymap.set("x", "<space>as", M.send_visual, { desc = "Agent REPL: Send visual range" })
   vim.keymap.set("n", "<space>as", M.send_line, { desc = "Agent REPL: Send current line" })
   vim.keymap.set("x", "<space>am", M.add_comment_visual, { desc = "Agent REPL: Queue comment on selection" })
-  vim.keymap.set("n", "<space>am", M.add_comment_line, { desc = "Agent REPL: Queue comment on line" })
+  vim.keymap.set("n", "<space>am", M.add_comment_file, { desc = "Agent REPL: Queue comment on whole file" })
   vim.keymap.set("n", "<space>aS", M.send_comments, { desc = "Agent REPL: Send queued review comments" })
 end
 
