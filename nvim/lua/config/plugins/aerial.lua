@@ -22,6 +22,9 @@ return {
       },
       show_guides = true,
       close_on_select = true,
+      keymaps = {
+        ["<Esc><Esc>"] = "actions.close",
+      },
       layout = {
         default_direction = "float",
         max_width = { 60, 0.5 },
