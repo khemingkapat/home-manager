@@ -21,7 +21,7 @@ in
     # ── cli tools (always) ───────────────────────────────────────────
     pkgs.git
     pkgs.tree
-    pkgs.gcc13
+    pkgs.gcc
     pkgs.tmux
     pkgs.fzf
     pkgs.bat
@@ -33,7 +33,6 @@ in
     pkgs.btop
     pkgs.zellij
     pkgs.gnumake
-    pkgs.libgcc
     pkgs.fastfetch
     pkgs.gh
     pkgs.jless
