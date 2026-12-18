@@ -14,7 +14,7 @@
 
 2. Open the FULL module in the 2-Pane Neovim Cockpit (inside Herdr)
         ──▶ Left: Full module source + `<space>t` (hierarchical tree) / `<space>o`/`<space>O` (fuzzy jump)
-        ──▶ Diff (1-pane inline): `<space>dV` (Telescope changed files in `HEAD~1` + `gitsigns` inline hunks via `]c`/`[c`/`<space>hp`)
+        ──▶ Diff (1-pane red/green inline): `<space>dv` (open PR vs `main`, else since last signed commit) or `<space>dV` (`HEAD~1`)
         ──▶ Right: Interactive Agent REPL (`<space>ac` opens `agy` / `pi`; `<space>as` sends `@file#Lstart-Lend`)
         ──▶ Jump back to code in 1 step (`Ctrl+w h`) or enter terminal Normal mode (`<Esc><Esc>`)
 
@@ -69,7 +69,7 @@ Layer 3: Swappable Agent Engine (runs in right-pane REPL)
  • `<space>t`  Hierarchical tree (`aerial.nvim` float, `<Esc><Esc>` closes)
  • `<space>o` / `<space>O`  Fuzzy file / repo outline (Telescope)
  • `<space>ci` / `<space>co` LSP call hierarchy
- • `<space>dV` / `<space>dv` / `<space>dr` Telescope changed files + `gitsigns` base (`HEAD~1` / working tree / reset)
+ • `<space>dv` / `<space>dV` / `<space>dr` Smart diff (open PR vs `main` or since last signed) / `HEAD~1` / toggle inline red-green
  • `]c` / `[c` / `<space>hp` Jump git hunks & preview old lines inline (no split)
  • `Ctrl+w h` jumps back here from REPL                   • `<Esc><Esc>` for terminal Normal mode
 ```
