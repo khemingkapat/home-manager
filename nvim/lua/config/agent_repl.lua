@@ -11,6 +11,9 @@ local state = {
   job_id = nil,
 }
 
+local comment_ns = vim.api.nvim_create_namespace("agent_repl_review_comments")
+local comments = {}
+
 local DEFAULT_REVIEW_PROMPT = table.concat({
   "You are my code review companion in a Neovim side pane.",
   "I will send you @file#Lstart-Lend snippets from my editor; explain what that code does in plain English.",
@@ -115,9 +118,9 @@ local function build_ref(start_line, end_line)
   end
   local rel = vim.fn.fnamemodify(name, ":.")
   if start_line == end_line then
-    return string.format("@%s#L%d ", rel, start_line)
+    return string.format("@%s#L%d", rel, start_line)
   end
-  return string.format("@%s#L%d-L%d ", rel, start_line, end_line)
+  return string.format("@%s#L%d-L%d", rel, start_line, end_line)
 end
 
 local function send_payload(payload)
@@ -153,21 +156,101 @@ function M.send_visual()
   if l1 > l2 then
     l1, l2 = l2, l1
   end
-  local payload = build_ref(l1, l2)
+  local ref = build_ref(l1, l2)
   local esc = vim.api.nvim_replace_termcodes("<Esc>", true, false, true)
   vim.api.nvim_feedkeys(esc, "nx", false)
-  send_payload(payload)
+  if ref then
+    send_payload(ref .. " ")
+  end
 end
 
 function M.send_line()
   local line = vim.fn.line(".")
-  send_payload(build_ref(line, line))
+  local ref = build_ref(line, line)
+  if ref then
+    send_payload(ref .. " ")
+  end
+end
+
+local function queue_comment_for_range(bufnr, l1, l2)
+  local ref = build_ref(l1, l2)
+  if not ref then
+    return
+  end
+
+  vim.ui.input({ prompt = "Review comment (" .. ref .. "): " }, function(input)
+    if not input or vim.trim(input) == "" then
+      return
+    end
+    local text = vim.trim(input)
+    local ext_id = vim.api.nvim_buf_set_extmark(bufnr, comment_ns, l1 - 1, 0, {
+      virt_text = { { "  [review] " .. text, "DiagnosticWarn" } },
+      virt_text_pos = "eol",
+    })
+    table.insert(comments, {
+      ref = ref,
+      text = text,
+      bufnr = bufnr,
+      ext_id = ext_id,
+    })
+    vim.notify(string.format("Queued comment #%d (%s)", #comments, ref), vim.log.levels.INFO)
+  end)
+end
+
+function M.add_comment_visual()
+  local bufnr = vim.api.nvim_get_current_buf()
+  local l1 = vim.fn.line("v")
+  local l2 = vim.fn.line(".")
+  if l1 > l2 then
+    l1, l2 = l2, l1
+  end
+  local esc = vim.api.nvim_replace_termcodes("<Esc>", true, false, true)
+  vim.api.nvim_feedkeys(esc, "nx", false)
+  queue_comment_for_range(bufnr, l1, l2)
+end
+
+function M.add_comment_line()
+  local bufnr = vim.api.nvim_get_current_buf()
+  local line = vim.fn.line(".")
+  queue_comment_for_range(bufnr, line, line)
+end
+
+function M.clear_comments()
+  for _, item in ipairs(comments) do
+    if vim.api.nvim_buf_is_valid(item.bufnr) then
+      pcall(vim.api.nvim_buf_del_extmark, item.bufnr, comment_ns, item.ext_id)
+    end
+  end
+  comments = {}
+end
+
+function M.comment_count()
+  return #comments
+end
+
+function M.send_comments()
+  if #comments == 0 then
+    vim.notify("agent_repl: no queued review comments", vim.log.levels.INFO)
+    return
+  end
+
+  local lines = { "Please address these review comments:" }
+  for idx, item in ipairs(comments) do
+    table.insert(lines, string.format("%d. %s: %s", idx, item.ref, item.text))
+  end
+  local payload = table.concat(lines, "\n") .. " "
+
+  M.clear_comments()
+  send_payload(payload)
 end
 
 function M.setup()
   vim.keymap.set("n", "<space>ac", M.toggle, { desc = "Agent REPL: Toggle right split" })
   vim.keymap.set("x", "<space>as", M.send_visual, { desc = "Agent REPL: Send visual range" })
   vim.keymap.set("n", "<space>as", M.send_line, { desc = "Agent REPL: Send current line" })
+  vim.keymap.set("x", "<space>am", M.add_comment_visual, { desc = "Agent REPL: Queue comment on selection" })
+  vim.keymap.set("n", "<space>am", M.add_comment_line, { desc = "Agent REPL: Queue comment on line" })
+  vim.keymap.set("n", "<space>aS", M.send_comments, { desc = "Agent REPL: Send queued review comments" })
 end
 
 return M

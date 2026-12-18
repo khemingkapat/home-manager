@@ -65,12 +65,13 @@ Layer 3: Swappable Agent Engine (runs in right-pane REPL)
 *(Pilot finding on 13" laptop: 3 vertical panes crushes code to ~5 columns — 2 panes max + on-demand overlays is the real sweet spot.)*
 
 ```text
-[ Left: Full Module Code ]   ──(visual + <space>as)──▶   [ Right: Agent REPL (<space>ac) ]
+[ Left: Full Module Code ]   ──(visual + <space>as / <space>am)──▶   [ Right: Agent REPL (<space>ac) ]
  • `<space>t`  Hierarchical tree (`aerial.nvim` float, `<Esc><Esc>` closes)
  • `<space>o` / `<space>O`  Fuzzy file / repo outline (Telescope)
  • `<space>ci` / `<space>co` LSP call hierarchy
- • `<space>dv` / `<space>dV` / `<space>dr` Smart diff (open PR vs `main` or since last signed) / `HEAD~1` / toggle inline red-green
+ • `<space>dv` / `<space>dV` / `<space>dr` Review checklist (`<Tab>` mark `[x]`, `<C-s>` confirm & sign `-S`)
  • `]c` / `[c` / `<space>hp` Jump git hunks & preview old lines inline (no split)
+ • `<space>am` / `<space>aS` Queue inline `[review]` comments across files & send numbered batch to `agy`
  • `Ctrl+w h` jumps back here from REPL                   • `<Esc><Esc>` for terminal Normal mode
 ```
 

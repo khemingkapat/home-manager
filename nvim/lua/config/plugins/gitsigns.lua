@@ -91,12 +91,22 @@ local function sign_head()
   local subject = sys({ "git", "show", "-s", "--format=%s", "HEAD" }) or ""
   local done, total = count_reviewed()
 
-  local header
+  local ok_repl, repl = pcall(require, "config.agent_repl")
+  local pending_comments = ok_repl and repl.comment_count() or 0
+
+  local warnings = {}
   if total > 0 and done < total then
+    table.insert(warnings, string.format("Only %d/%d files marked reviewed", done, total))
+  end
+  if pending_comments > 0 then
+    table.insert(warnings, string.format("%d queued review comment(s) not sent to agy", pending_comments))
+  end
+
+  local header
+  if #warnings > 0 then
     header = string.format(
-      "WARNING: Only %d/%d files marked reviewed!\nSign HEAD (%s: %s) anyway?",
-      done,
-      total,
+      "WARNING: %s!\nSign HEAD (%s: %s) anyway?",
+      table.concat(warnings, "; "),
       short_sha,
       subject
     )
@@ -216,19 +226,6 @@ local function open_review(base, label)
     :find()
 end
 
-local function toggle_current_file_reviewed()
-  local name = vim.api.nvim_buf_get_name(0)
-  if name == "" then
-    return
-  end
-  local rel = vim.fn.fnamemodify(name, ":.")
-  review_state.reviewed[rel] = not review_state.reviewed[rel]
-  local mark = review_state.reviewed[rel] and "[x]" or "[ ]"
-  local done, total = count_reviewed()
-  local suffix = total > 0 and string.format(" (%d/%d)", done, total) or ""
-  vim.notify(string.format("%s %s%s", mark, rel, suffix), vim.log.levels.INFO)
-end
-
 return {
   {
     "lewis6991/gitsigns.nvim",
@@ -302,16 +299,6 @@ return {
           open_review("HEAD~1", "HEAD~1")
         end,
         desc = "Diff: Latest commit checklist (HEAD~1)",
-      },
-      {
-        "<space>dm",
-        toggle_current_file_reviewed,
-        desc = "Diff: Mark current file [x] reviewed",
-      },
-      {
-        "<space>ds",
-        sign_head,
-        desc = "Diff: Sign HEAD with confirmation (-S)",
       },
       {
         "<space>dr",
