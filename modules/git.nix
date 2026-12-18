@@ -7,6 +7,7 @@
       user.email = "60930364+khemingkapat@users.noreply.github.com";
       gpg.format = "ssh";
       user.signingkey = "~/.ssh/id_ed25519.pub";
+      gpg.ssh.allowedSignersFile = "~/.ssh/allowed_signers";
     };
   };
 }
