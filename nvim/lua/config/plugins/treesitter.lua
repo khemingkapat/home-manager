@@ -6,7 +6,22 @@ return {
     build = ":TSUpdate",
     config = function()
       local ts = require("nvim-treesitter")
-      ts.install({ "c", "lua", "vim", "vimdoc", "query", "markdown", "markdown_inline", "nix", "sql" })
+      ts.install({
+        "bash",
+        "c",
+        "json",
+        "lua",
+        "markdown",
+        "markdown_inline",
+        "nix",
+        "python",
+        "query",
+        "sql",
+        "toml",
+        "vim",
+        "vimdoc",
+        "yaml",
+      })
 
       vim.api.nvim_create_autocmd("FileType", {
         group = vim.api.nvim_create_augroup("custom-treesitter-setup", { clear = true }),
