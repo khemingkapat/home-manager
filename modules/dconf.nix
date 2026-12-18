@@ -167,7 +167,7 @@
     };
 
     "org/gnome/shell/extensions/space-bar/behavior" = {
-      position = "right";
+      position = "left";
     };
 
     "org/gnome/desktop/input-sources" = {
@@ -179,7 +179,7 @@
         ]) # English US
         (lib.hm.gvariant.mkTuple [
           "xkb"
-          "th+ThaiMnc"
+          "th+mnc"
         ]) # Thai (Manoonchai)
       ];
 
@@ -191,7 +191,7 @@
         ])
         (lib.hm.gvariant.mkTuple [
           "xkb"
-          "th+ThaiMnc"
+          "th+mnc"
         ])
       ];
     };
