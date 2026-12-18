@@ -5,6 +5,7 @@ return {
     opts = {
       delay = 600,
       spec = {
+        { "<space>a", group = "Agent REPL" },
         { "<space>f", group = "Find / Format" },
         { "<space>g", group = "LSP Goto" },
         { "<space>s", group = "Split / Terminal" },
