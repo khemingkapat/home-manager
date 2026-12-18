@@ -128,18 +128,40 @@ local function sign_head()
     return
   end
 
-  local _, err = sys({ "git", "commit", "--amend", "-S", "--no-edit" }, 10000)
-  if err then
-    vim.notify("git sign failed: " .. err, vim.log.levels.ERROR)
-    return
-  end
+  -- Run interactively in a small bottom terminal so passphrase-protected
+  -- signing keys (`~/.ssh/id_ed25519_signing`) can prompt on the TTY.
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.cmd("botright 8split")
+  local win = vim.api.nvim_get_current_win()
+  vim.api.nvim_win_set_buf(win, buf)
+  vim.wo[win].number = false
+  vim.wo[win].relativenumber = false
+  vim.wo[win].signcolumn = "no"
 
-  local new_sha = sys({ "git", "rev-parse", "--short", "HEAD" }) or "HEAD"
-  review_state.key = nil
-  review_state.files = {}
-  review_state.reviewed = {}
-  set_inline_review(false)
-  vim.notify("Signed HEAD (" .. new_sha .. ") ✓", vim.log.levels.INFO)
+  vim.fn.jobstart({ "git", "commit", "--amend", "-S", "--no-edit" }, {
+    term = true,
+    on_exit = function(_, code)
+      vim.schedule(function()
+        if code == 0 then
+          if vim.api.nvim_win_is_valid(win) then
+            vim.api.nvim_win_close(win, true)
+          end
+          if vim.api.nvim_buf_is_valid(buf) then
+            vim.api.nvim_buf_delete(buf, { force = true })
+          end
+          local new_sha = sys({ "git", "rev-parse", "--short", "HEAD" }) or "HEAD"
+          review_state.key = nil
+          review_state.files = {}
+          review_state.reviewed = {}
+          set_inline_review(false)
+          vim.notify("Signed HEAD (" .. new_sha .. ") ✓", vim.log.levels.INFO)
+        else
+          vim.notify("git sign failed (exit " .. tostring(code) .. ")", vim.log.levels.ERROR)
+        end
+      end)
+    end,
+  })
+  vim.cmd("startinsert")
 end
 
 local function build_finder()
