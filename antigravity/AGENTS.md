@@ -16,6 +16,7 @@
 
 ## 3. Git, Privacy & Scratch Hygiene
 - **Project-scoped branching:** Follow each project's branching policy (feature branches by default in tracked/team project repos; solo dotfiles/config repos may allow direct `main` commits per repo-local `AGENTS.md`).
+- **Fine-grained atomic commits:** Even on large projects, slice commits into small, single-purpose, independently revertible units (avoid bulk commits) so git history stays explicit, readable, and easy to trace or roll back.
 - **Human-owned remote actions:** Never `git push`, open a PR, or merge without explicit user confirmation. Respect "push branch only (no PR)" requests (e.g., for GitHub Markdown preview).
 - **Rebase before patching:** Before inventing a workaround on a stale branch, check/rebase onto `origin/main` first (use `--force-with-lease` if already pushed). Clean stale branches and worktrees after merge (`/post-merge-cleanup`).
 - **Secrets & private links:** Never echo, log, or commit SSH keys, API tokens, billing IDs, or public-editable links (use gitignored local pointers such as `.gdoc.local`).
