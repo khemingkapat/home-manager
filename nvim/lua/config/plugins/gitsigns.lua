@@ -1,12 +1,17 @@
-local active_base = "HEAD~1"
-local active_label = "HEAD~1"
+local review_state = {
+  key = nil,
+  base = "HEAD~1",
+  label = "HEAD~1",
+  files = {},
+  reviewed = {},
+}
 
 local function sys(cmd, timeout_ms)
   local res = vim.system(cmd, { text = true }):wait(timeout_ms or 3000)
   if res.code ~= 0 then
-    return nil
+    return nil, vim.trim(res.stderr or "")
   end
-  return vim.trim(res.stdout or "")
+  return vim.trim(res.stdout or ""), nil
 end
 
 local function merge_base(ref)
@@ -57,18 +62,171 @@ local function resolve_smart_base()
   return "HEAD~1", "HEAD~1"
 end
 
-local function open_review(base, label)
+local function count_reviewed()
+  local done = 0
+  for _, f in ipairs(review_state.files) do
+    if review_state.reviewed[f] then
+      done = done + 1
+    end
+  end
+  return done, #review_state.files
+end
+
+local function set_inline_review(enabled, base)
   local gs = require("gitsigns")
   local cfg = require("gitsigns.config").config
-  active_base = base
-  active_label = label
-  gs.change_base(base, true)
-  gs.toggle_linehl(true)
-  cfg.show_deleted = true
-  require("telescope.builtin").find_files({
-    prompt_title = "Changed Files (" .. label .. ")",
-    find_command = { "git", "diff", "--name-only", base, "HEAD" },
+  if enabled then
+    gs.change_base(base, true)
+    gs.toggle_linehl(true)
+    cfg.show_deleted = true
+  else
+    gs.reset_base(true)
+    gs.toggle_linehl(false)
+    cfg.show_deleted = false
+  end
+end
+
+local function sign_head()
+  local short_sha = sys({ "git", "rev-parse", "--short", "HEAD" }) or "HEAD"
+  local subject = sys({ "git", "show", "-s", "--format=%s", "HEAD" }) or ""
+  local done, total = count_reviewed()
+
+  local header
+  if total > 0 and done < total then
+    header = string.format(
+      "WARNING: Only %d/%d files marked reviewed!\nSign HEAD (%s: %s) anyway?",
+      done,
+      total,
+      short_sha,
+      subject
+    )
+  elseif total > 0 then
+    header = string.format(
+      "All %d/%d files reviewed.\nSign HEAD (%s: %s)?",
+      done,
+      total,
+      short_sha,
+      subject
+    )
+  else
+    header = string.format("Sign HEAD (%s: %s)?", short_sha, subject)
+  end
+
+  local choice = vim.fn.confirm(header, "&Yes\n&No", 2)
+  if choice ~= 1 then
+    vim.notify("Sign-off cancelled", vim.log.levels.INFO)
+    return
+  end
+
+  local _, err = sys({ "git", "commit", "--amend", "-S", "--no-edit" }, 10000)
+  if err then
+    vim.notify("git sign failed: " .. err, vim.log.levels.ERROR)
+    return
+  end
+
+  local new_sha = sys({ "git", "rev-parse", "--short", "HEAD" }) or "HEAD"
+  review_state.key = nil
+  review_state.files = {}
+  review_state.reviewed = {}
+  set_inline_review(false)
+  vim.notify("Signed HEAD (" .. new_sha .. ") ✓", vim.log.levels.INFO)
+end
+
+local function build_finder()
+  local finders = require("telescope.finders")
+  return finders.new_table({
+    results = review_state.files,
+    entry_maker = function(file)
+      local mark = review_state.reviewed[file] and "[x] " or "[ ] "
+      return {
+        value = file,
+        display = mark .. file,
+        ordinal = file,
+        path = file,
+      }
+    end,
   })
+end
+
+local function review_title()
+  local done, total = count_reviewed()
+  return string.format(
+    "Review (%s) %d/%d  [<Tab> mark | <C-s> sign]",
+    review_state.label,
+    done,
+    total
+  )
+end
+
+local function open_review(base, label)
+  local head_sha = sys({ "git", "rev-parse", "HEAD" }) or "HEAD"
+  local diff_out = sys({ "git", "diff", "--name-only", base, "HEAD" })
+  local files = diff_out and vim.split(diff_out, "\n", { trimempty = true }) or {}
+  if #files == 0 then
+    vim.notify("gitsigns: no changed files for " .. label, vim.log.levels.INFO)
+    return
+  end
+
+  local key = base .. ".." .. head_sha
+  if review_state.key ~= key then
+    review_state.key = key
+    review_state.reviewed = {}
+  end
+  review_state.base = base
+  review_state.label = label
+  review_state.files = files
+
+  set_inline_review(true, base)
+
+  local pickers = require("telescope.pickers")
+  local conf = require("telescope.config").values
+  local actions = require("telescope.actions")
+  local action_state = require("telescope.actions.state")
+
+  pickers
+    .new({}, {
+      prompt_title = review_title(),
+      finder = build_finder(),
+      previewer = conf.file_previewer({}),
+      sorter = conf.generic_sorter({}),
+      attach_mappings = function(prompt_bufnr, map)
+        local function toggle_current()
+          local entry = action_state.get_selected_entry()
+          if not entry then
+            return
+          end
+          review_state.reviewed[entry.value] = not review_state.reviewed[entry.value]
+          local picker = action_state.get_current_picker(prompt_bufnr)
+          picker.prompt_border:change_title(review_title())
+          picker:refresh(build_finder(), { reset_prompt = false })
+        end
+
+        local function trigger_sign()
+          actions.close(prompt_bufnr)
+          vim.schedule(sign_head)
+        end
+
+        map("i", "<Tab>", toggle_current)
+        map("n", "<Tab>", toggle_current)
+        map("i", "<C-s>", trigger_sign)
+        map("n", "<C-s>", trigger_sign)
+        return true
+      end,
+    })
+    :find()
+end
+
+local function toggle_current_file_reviewed()
+  local name = vim.api.nvim_buf_get_name(0)
+  if name == "" then
+    return
+  end
+  local rel = vim.fn.fnamemodify(name, ":.")
+  review_state.reviewed[rel] = not review_state.reviewed[rel]
+  local mark = review_state.reviewed[rel] and "[x]" or "[ ]"
+  local done, total = count_reviewed()
+  local suffix = total > 0 and string.format(" (%d/%d)", done, total) or ""
+  vim.notify(string.format("%s %s%s", mark, rel, suffix), vim.log.levels.INFO)
 end
 
 return {
@@ -136,30 +294,34 @@ return {
           end
           open_review(base, label)
         end,
-        desc = "Diff: Smart review (open PR vs main, else since last signed)",
+        desc = "Diff: Smart review checklist (PR vs main, else since last signed)",
       },
       {
         "<space>dV",
         function()
           open_review("HEAD~1", "HEAD~1")
         end,
-        desc = "Diff: Review latest commit (HEAD~1)",
+        desc = "Diff: Latest commit checklist (HEAD~1)",
+      },
+      {
+        "<space>dm",
+        toggle_current_file_reviewed,
+        desc = "Diff: Mark current file [x] reviewed",
+      },
+      {
+        "<space>ds",
+        sign_head,
+        desc = "Diff: Sign HEAD with confirmation (-S)",
       },
       {
         "<space>dr",
         function()
-          local gs = require("gitsigns")
           local cfg = require("gitsigns.config").config
           local enabling = not (cfg.linehl or cfg.show_deleted)
+          set_inline_review(enabling, review_state.base)
           if enabling then
-            gs.change_base(active_base, true)
-            gs.toggle_linehl(true)
-            cfg.show_deleted = true
-            vim.notify("gitsigns: review mode ON (" .. active_label .. ")", vim.log.levels.INFO)
+            vim.notify("gitsigns: review mode ON (" .. review_state.label .. ")", vim.log.levels.INFO)
           else
-            gs.reset_base(true)
-            gs.toggle_linehl(false)
-            cfg.show_deleted = false
             vim.notify("gitsigns: review mode OFF (working tree)", vim.log.levels.INFO)
           end
         end,
