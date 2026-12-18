@@ -1,10 +1,9 @@
-{
-  config,
-  pkgs,
-  lib,
-  nixgl,
-  isDesktop,
-  ...
+{ config
+, pkgs
+, lib
+, nixgl
+, isDesktop
+, ...
 }:
 let
   hmPath = "${config.home.homeDirectory}/.config/home-manager";
