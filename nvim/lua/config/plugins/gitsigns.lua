@@ -40,9 +40,11 @@ return {
     config = function(_, opts)
       require("gitsigns").setup(opts)
 
+      -- Unified 2-color diff: old/replaced lines appear above in red (show_deleted),
+      -- and all added/replaced lines appear below in green (same as GitHub unified diff).
       local function set_diff_hl()
-        vim.api.nvim_set_hl(0, "GitSignsChange", { fg = "#e0af68" })
-        vim.api.nvim_set_hl(0, "GitSignsChangeLn", { bg = "#3b3220" })
+        vim.api.nvim_set_hl(0, "GitSignsChange", { link = "GitSignsAdd" })
+        vim.api.nvim_set_hl(0, "GitSignsChangeLn", { link = "GitSignsAddLn" })
       end
       set_diff_hl()
       vim.api.nvim_create_autocmd("ColorScheme", {
@@ -55,9 +57,10 @@ return {
         "<space>dv",
         function()
           local gs = require("gitsigns")
+          local cfg = require("gitsigns.config").config
           gs.reset_base(true)
           gs.toggle_linehl(true)
-          gs.toggle_deleted(true)
+          cfg.show_deleted = true
           require("telescope.builtin").git_status()
         end,
         desc = "Diff: Working tree files (Telescope)",
@@ -66,9 +69,10 @@ return {
         "<space>dV",
         function()
           local gs = require("gitsigns")
+          local cfg = require("gitsigns.config").config
           gs.change_base("HEAD~1", true)
           gs.toggle_linehl(true)
-          gs.toggle_deleted(true)
+          cfg.show_deleted = true
           require("telescope.builtin").find_files({
             prompt_title = "Changed Files (HEAD~1..HEAD)",
             find_command = { "git", "diff", "--name-only", "HEAD~1", "HEAD" },
@@ -85,12 +89,12 @@ return {
           if enabling then
             gs.change_base("HEAD~1", true)
             gs.toggle_linehl(true)
-            gs.toggle_deleted(true)
+            cfg.show_deleted = true
             vim.notify("gitsigns: review mode ON (HEAD~1)", vim.log.levels.INFO)
           else
             gs.reset_base(true)
             gs.toggle_linehl(false)
-            gs.toggle_deleted(false)
+            cfg.show_deleted = false
             vim.notify("gitsigns: review mode OFF (working tree)", vim.log.levels.INFO)
           end
         end,
