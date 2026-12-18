@@ -1,40 +1,43 @@
--- install the language server through nix-env, might consider do it with mason
---
---
+-- Universal LSPs (installed via home.nix) are enabled globally here.
+-- Project-specific LSPs (from flake.nix + direnv) are enabled explicitly
+-- in each project's `.nvim.lua` (trusted once via `:trust`), e.g.:
+--   vim.lsp.enable({ "pyright", "ruff" })
 return {
   {
     "neovim/nvim-lspconfig",
-
-    -- stole form lazydev.nvim providing lua lsp for vim
     dependencies = {
-      "folke/lazydev.nvim",
-      ft = "lua", -- only load on lua files
-      opts = {
-        library = {
-          { path = "${3rd}/luv/library", words = { "vim%.uv" } },
+      {
+        "folke/lazydev.nvim",
+        ft = "lua",
+        opts = {
+          library = {
+            { path = "${3rd}/luv/library", words = { "vim%.uv" } },
+          },
         },
       },
     },
-
-
     config = function()
-      local capabilities = require('blink.cmp').get_lsp_capabilities()
+      -- Apply blink.cmp capabilities to every LSP server (global + project .nvim.lua)
+      vim.lsp.config("*", {
+        capabilities = require("blink.cmp").get_lsp_capabilities(),
+      })
 
-      local servers = {
-        "lua_ls", "nil_ls", "pyright", "clangd",
-        "postgres_lsp", "asm_lsp", "gopls", "ts_ls"
-      }
+      -- Universal LSPs installed in home.nix
+      vim.lsp.enable({ "lua_ls", "nil_ls" })
 
-      for _, server in ipairs(servers) do
-        vim.lsp.config(server, { capabilities = capabilities })
-        vim.lsp.enable(server)
-      end
+      vim.api.nvim_create_autocmd("LspAttach", {
+        group = vim.api.nvim_create_augroup("custom-lsp-attach", { clear = true }),
+        callback = function(args)
+          local map = function(lhs, rhs, desc)
+            vim.keymap.set("n", lhs, rhs, { buffer = args.buf, desc = desc })
+          end
 
-      vim.keymap.set("n", "K", vim.lsp.buf.hover, {})
-      vim.keymap.set("n", "<space>gd", vim.lsp.buf.definition, {})
-      vim.keymap.set("n", "<space>gr", vim.lsp.buf.references, {})
-      vim.keymap.set("n", "<space>rn", vim.lsp.buf.rename, {})
-      vim.keymap.set("n", "<space>em", vim.diagnostic.open_float, {})
+          map("<space>gd", vim.lsp.buf.definition, "LSP: Go to definition")
+          map("<space>gr", vim.lsp.buf.references, "LSP: References")
+          map("<space>rn", vim.lsp.buf.rename, "LSP: Rename symbol")
+          map("<space>em", vim.diagnostic.open_float, "LSP: Show diagnostic")
+        end,
+      })
     end,
-  }
+  },
 }
