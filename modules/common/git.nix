@@ -1,7 +1,7 @@
 {
   programs.git = {
     enable = true;
-    ignores = [ "dev.kdl" ".direnv/" ];
+    ignores = [ "dev.kdl" ".direnv/" ".nvim.lua" ];
     settings = {
       user.name = "khemingkapat";
       user.email = "60930364+khemingkapat@users.noreply.github.com";
