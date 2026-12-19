@@ -1,0 +1,20 @@
+{
+  "agentMode": "",
+  "toolPermission": "request-review",
+  "permissions": {
+    "allow": [
+      "command(hc-handoff)",
+      "command(git status)",
+      "command(git diff)",
+      "command(git log)",
+      "command(git show)"
+    ],
+    "deny": [
+      "write_file(*)",
+      "command(hc run)",
+      "command(hc kill)",
+      "command(hc exec)",
+      "command(hc file)"
+    ]
+  }
+}
