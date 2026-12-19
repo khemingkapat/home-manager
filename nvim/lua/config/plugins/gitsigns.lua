@@ -238,6 +238,7 @@ local function open_review(base, label)
           vim.schedule(sign_head)
         end
 
+        map("i", "<Space>", toggle_current, { nowait = true })
         map("n", "<Space>", toggle_current, { nowait = true })
         map("i", "<C-s>", trigger_sign)
         map("n", "<C-s>", trigger_sign)
