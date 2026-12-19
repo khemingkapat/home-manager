@@ -1,12 +1,18 @@
-{ config
-, pkgs
+{ pkgs
 , lib
 , nixgl
 , isDesktop
 , ...
 }:
 let
-  hmPath = "${config.home.homeDirectory}/.config/home-manager";
+  readModules = dir:
+    map (name: dir + "/${name}") (
+      builtins.attrNames (
+        lib.filterAttrs
+          (name: type: type == "regular" && lib.hasSuffix ".nix" name)
+          (builtins.readDir dir)
+      )
+    );
 in
 {
   home.username = "khemi";
@@ -18,18 +24,12 @@ in
 
   home.packages = [
     # ── cli tools (always) ───────────────────────────────────────────
-    pkgs.git
     pkgs.tree
     pkgs.gcc
     pkgs.tmux
-    pkgs.fzf
     pkgs.bat
     pkgs.ripgrep
-    pkgs.starship
-    pkgs.neovim
-    pkgs.tree-sitter
     pkgs.btop
-    pkgs.zellij
     pkgs.gnumake
     pkgs.fastfetch
     pkgs.gh
@@ -55,46 +55,11 @@ in
     pkgs.auto-cpufreq
   ];
 
-  imports = [
-    # ── always ───────────────────────────────────────────────────────
-    ./modules/bash.nix
-    ./modules/starship.nix
-    ./modules/fzf.nix
-    ./modules/zoxide.nix
-    ./modules/lazygit.nix
-    ./modules/git.nix
-    ./modules/zellij.nix
-    ./modules/zsh.nix
-    ./modules/direnv.nix
-    ./modules/antigravity.nix
-  ]
-  ++ lib.optionals isDesktop [
-    # ── desktop only ─────────────────────────────────────────────────
-    ./modules/dconf.nix
-    ./modules/switcher.nix
-    ./modules/obsidian.nix
-    ./modules/auto-power-settings.nix
-  ];
+  imports = readModules ./modules/common ++ lib.optionals isDesktop (readModules ./modules/desktop);
 
   targets.genericLinux.nixGL = lib.mkIf isDesktop {
     packages = nixgl.packages;
     defaultWrapper = "mesa";
-  };
-
-  programs.firefox = lib.mkIf isDesktop {
-    enable = true;
-    package = config.lib.nixGL.wrap pkgs.firefox;
-  };
-
-  home.file = {
-    ".config/nvim" = {
-      enable = true;
-      source = config.lib.file.mkOutOfStoreSymlink "${hmPath}/nvim";
-    };
-  };
-
-  home.sessionVariables = {
-    EDITOR = "nvim";
   };
 
   programs.home-manager.enable = true;
