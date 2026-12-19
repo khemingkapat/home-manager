@@ -32,12 +32,13 @@ return {
             vim.keymap.set("n", lhs, rhs, { buffer = args.buf, desc = desc })
           end
 
-          map("<space>gd", vim.lsp.buf.definition, "LSP: Go to definition")
-          map("<space>gr", vim.lsp.buf.references, "LSP: References")
+          local tsb = require("telescope.builtin")
+          map("<space>gd", tsb.lsp_definitions, "LSP: Go to definition")
+          map("<space>gr", tsb.lsp_references, "LSP: References")
           map("<space>rn", vim.lsp.buf.rename, "LSP: Rename symbol")
           map("<space>em", vim.diagnostic.open_float, "LSP: Show diagnostic")
-          map("<space>ci", vim.lsp.buf.incoming_calls, "LSP: Incoming calls")
-          map("<space>co", vim.lsp.buf.outgoing_calls, "LSP: Outgoing calls")
+          map("<space>ci", tsb.lsp_incoming_calls, "LSP: Incoming calls")
+          map("<space>co", tsb.lsp_outgoing_calls, "LSP: Outgoing calls")
         end,
       })
     end,
