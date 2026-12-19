@@ -36,9 +36,9 @@ end
 
 local function is_buf_alive()
   return state.buf ~= nil
-    and vim.api.nvim_buf_is_valid(state.buf)
-    and state.job_id ~= nil
-    and vim.fn.jobwait({ state.job_id }, 0)[1] == -1
+      and vim.api.nvim_buf_is_valid(state.buf)
+      and state.job_id ~= nil
+      and vim.fn.jobwait({ state.job_id }, 0)[1] == -1
 end
 
 local function is_win_open()
@@ -191,8 +191,8 @@ local function queue_comment(bufnr, ref, mark_line)
   end
 
   local prompt = existing
-    and ("Edit comment (" .. ref .. ", clear to delete): ")
-    or ("Review comment (" .. ref .. "): ")
+      and ("Edit comment (" .. ref .. ", clear to delete): ")
+      or ("Review comment (" .. ref .. "): ")
 
   vim.ui.input({ prompt = prompt, default = existing and existing.text or "" }, function(input)
     if input == nil then
