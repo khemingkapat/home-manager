@@ -221,6 +221,7 @@ local function open_review(base, label)
       finder = build_finder(),
       previewer = conf.file_previewer({}),
       sorter = conf.generic_sorter({}),
+      selection_strategy = "row",
       attach_mappings = function(prompt_bufnr, map)
         local function toggle_current()
           local entry = action_state.get_selected_entry()
