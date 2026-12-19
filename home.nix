@@ -28,7 +28,6 @@ in
     pkgs.starship
     pkgs.neovim
     pkgs.tree-sitter
-    pkgs.lazygit
     pkgs.btop
     pkgs.zellij
     pkgs.gnumake
