@@ -14,19 +14,24 @@ local state = {
 local comment_ns = vim.api.nvim_create_namespace("agent_repl_review_comments")
 local comments = {}
 
-local DEFAULT_REVIEW_PROMPT = table.concat({
-  "You are my code review companion in a Neovim side pane.",
-  "I will send you @file#Lstart-Lend snippets from my editor; explain what that code does in plain English.",
-  "Stay read-only unless I explicitly ask you to edit files.",
-  "Acknowledge in one line and wait for my first snippet.",
-}, " ")
+local REVIEW_SETTINGS_PATH = vim.fn.expand("~/.config/home-manager/antigravity/nvim-reviewer-settings.json")
 
 local function get_cmd()
   if vim.g.agent_repl_cmd ~= nil then
     return vim.g.agent_repl_cmd
   end
-  local prompt = vim.g.agent_repl_prompt or DEFAULT_REVIEW_PROMPT
-  return { "agy", "-i", prompt }
+  local cmd = {
+    "agy",
+    "--agent",
+    "nvim-reviewer",
+    "--model",
+    "gemini-4-neon-high",
+  }
+  if vim.fn.filereadable(REVIEW_SETTINGS_PATH) == 1 then
+    table.insert(cmd, "--settings")
+    table.insert(cmd, REVIEW_SETTINGS_PATH)
+  end
+  return cmd
 end
 
 local function is_buf_alive()
