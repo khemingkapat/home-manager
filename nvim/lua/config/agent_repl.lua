@@ -53,6 +53,7 @@ local function open_right_split(buf)
   vim.wo[win].number = false
   vim.wo[win].relativenumber = false
   vim.wo[win].signcolumn = "no"
+  vim.wo[win].winfixbuf = true
   state.win = win
   return win
 end
@@ -79,6 +80,26 @@ local function ensure_open()
   vim.keymap.set("t", "<Esc><Esc>", [[<C-\><C-n>]], { buffer = buf, desc = "Agent REPL: Terminal normal mode" })
   vim.keymap.set("t", "<C-w>h", [[<C-\><C-n><C-w>h]], { buffer = buf, desc = "Agent REPL: Jump left to code" })
   vim.keymap.set("t", "<C-w><C-h>", [[<C-\><C-n><C-w>h]], { buffer = buf, desc = "Agent REPL: Jump left to code" })
+  vim.keymap.set("n", "-", function()
+    local prev = vim.fn.win_getid(vim.fn.winnr("#"))
+    local target = (prev ~= 0 and prev ~= state.win and vim.api.nvim_win_is_valid(prev) and vim.api.nvim_win_get_buf(prev) ~= state.buf)
+        and prev
+        or nil
+    if not target then
+      for _, w in ipairs(vim.api.nvim_list_wins()) do
+        if w ~= state.win and vim.api.nvim_win_get_buf(w) ~= state.buf then
+          target = w
+          break
+        end
+      end
+    end
+    if not target then
+      vim.notify("agent_repl: no code window to open Oil in", vim.log.levels.WARN)
+      return
+    end
+    vim.api.nvim_set_current_win(target)
+    vim.cmd("Oil")
+  end, { buffer = buf, desc = "Agent REPL: Redirect Oil to code pane" })
 
   local cmd = get_cmd()
   local job_id = vim.fn.jobstart(cmd, {
