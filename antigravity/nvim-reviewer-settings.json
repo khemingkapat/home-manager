@@ -7,7 +7,21 @@
       "command(git status)",
       "command(git diff)",
       "command(git log)",
-      "command(git show)"
+      "command(git show)",
+      "command(git grep)",
+      "command(git ls-files)",
+      "command(ls)",
+      "command(rg)",
+      "command(grep)",
+      "command(fd)",
+      "command(tree)",
+      "command(cat)",
+      "command(head)",
+      "command(tail)",
+      "command(wc)",
+      "command(stat)",
+      "command(file)",
+      "command(pwd)"
     ],
     "deny": [
       "write_file(*)",
