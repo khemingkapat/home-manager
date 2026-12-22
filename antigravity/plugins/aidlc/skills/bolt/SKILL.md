@@ -2,10 +2,10 @@
 name: bolt
 description: >-
   End-to-end AI-DLC Bolt orchestrator for a unit or work package. Chains
-  analyze-gap -> design-spec -> audit-spec -> Gate A+B -> Gate C (SHA-256 test
-  lock in .aidlc/) -> Construction -> Gate D (integrity check + verify + unlock)
-  using subagents, Artifacts, and ask_question checkpoints. Use ONLY when
-  running a full gated unit lifecycle.
+  analyze-gap -> design-spec -> audit-spec -> Gate A+B -> Gate C (test writing
+  + audit-tests + SHA-256 test lock in .aidlc/) -> Construction -> Gate D
+  (integrity check + verify + unlock) using subagents, Artifacts, and
+  ask_question checkpoints. Use ONLY when running a full gated unit lifecycle.
 ---
 
 # AI-DLC Bolt Orchestrator (Full Gated Lifecycle)
@@ -60,21 +60,23 @@ Stay a **thin, high-signal coordinator** in this main conversation: delegate hea
 
 ---
 
-## Phase 2: Gate C — Black-Box Tests & SHA-256 Lock
+## Phase 2: Gate C — Black-Box Tests, Test Audit & SHA-256 Lock
 
 1. Spawn a fresh **`Test Engineer` subagent** (`self` type, clean context) given **only** the approved spec and public interfaces. Instruct it to:
    - Write automated unit tests and/or verification probes covering the happy path, negative proof (failure/boundary rejection), and integration contract.
    - Run them and capture **negative proof** (confirming tests fail because the feature is unbuilt, not due to syntax/import bugs).
-2. Lock the test files with the plugin's SHA-256 lock script:
+2. **Adversarial Test Audit (`audit-tests`):** Following [audit-tests](../audit-tests/SKILL.md) in **Pre-Implementation mode**, empirically verify environment compliance & F.I.R.S.T. properties and run the independent `pro` Test Auditor.
+   - If the verdict is `🔴 BLOCKING VIOLATION` (or has critical warnings), send the findings back to the `Test Engineer` subagent to fix (1–2 ping-pong turns) and re-verify before locking.
+3. Lock the audited test files with the plugin's SHA-256 lock script:
    ```bash
    python3 ~/.gemini/config/plugins/aidlc/scripts/lock-tests.py <unit-name> <test-file-1> [test-file-2 ...]
    ```
    This writes `.aidlc/gate_c_<unit-name>.manifest`, activating the `PreToolUse` hook (`guard-locked.py`) that **hard-blocks** any `write_file`/`edit_file` to those files.
-3. Write a concise **Gate C Artifact** (locked test paths + negative proof output) and confirm with **`ask_question`**:
+4. Write a concise **Gate C Artifact** (locked test paths, negative proof output, and `audit-tests` verdict) and confirm with **`ask_question`**:
    - `(Recommended) Confirm Gate C lock & start Construction`
    - `Unlock & adjust tests` (if chosen, run `lock-tests.py --unlock <unit-name>` and revise)
    - `Pause bolt here`
-4. On confirmation:
+5. On confirmation:
    - Update spec `Status: tests-locked` (if `docs/aidlc/units/<unit-name>.md` exists) and create **Commit 2** (locked tests).
 
 ---

@@ -6,7 +6,7 @@
 - **Discuss before mutating:** For multi-file, architectural, OS-level, or cross-repo tasks, inspect first, present a concise plan/roadmap with open decisions, and wait for explicit approval before editing code, running mutations, or spawning worktrees. *(Skip this pause only for trivial, unambiguous requests.)*
 - **Pilot before batch:** For repetitive formatting, chart, template, or multi-file rewrites, apply to 1 representative item first for visual/manual verification before rolling out across the rest.
 - **Stay strictly scoped:** Do not crawl unrelated repositories in `~/workspace` when troubleshooting a focused problem; ask if context is missing.
-- **AI-DLC workflow (`aidlc` plugin):** For non-trivial engineering work, use the global `aidlc` plugin skills—`/analyze-gap`, `/design-spec`, `/audit-spec`, and `/verify` as standalone steps, or `/bolt` when running a full gated unit lifecycle.
+- **AI-DLC workflow (`aidlc` plugin):** For non-trivial engineering work, use the global `aidlc` plugin skills—`/analyze-gap`, `/design-spec`, `/audit-spec`, `/audit-tests`, and `/verify` as standalone steps, or `/bolt` when running a full gated unit lifecycle.
 
 ## 2. Communication & Documentation Style
 - **Data-flow mental model first:** Explain systems, bugs, and metrics in plain English using a traceable **data-flow model** (`Input ──▶ Transform/State ──▶ Output`) so execution can be traced end-to-end before diving into jargon. Pace interactively when explaining new topics.
