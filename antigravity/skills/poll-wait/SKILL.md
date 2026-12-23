@@ -3,9 +3,9 @@ name: poll-wait
 description: >-
   Generic zero-LLM polling adapter with adaptive intervals, pluggable presets,
   and reactive wakeup. Use whenever waiting on ANY asynchronous task—Slurm jobs,
-  GitHub PR/commit/run CI checks, Herdr agents, Kubernetes rollouts, HTTP
-  endpoints, log markers, or custom shell checks—without burning LLM quota on
-  recurring schedule/cron turns.
+  GitHub PR/commit/run CI checks, Kubernetes rollouts, HTTP endpoints, log
+  markers, or custom shell checks—without burning LLM quota on recurring
+  schedule/cron turns.
 ---
 
 # Zero-LLM Polling Adapter (`poll-wait`)
@@ -28,7 +28,6 @@ PW=~/.gemini/config/skills/poll-wait/scripts/poll-wait.sh
 | **GitHub CI after a push / commit** | `"$PW" --preset gh-commit HEAD` *(or `<ref\|SHA>`)* | `gh run list --commit` silently returns `[]` on short SHAs; preset resolves full 40-char SHA and watches all workflows |
 | **Single GitHub Actions run ID** | `"$PW" --preset gh-run <RUN_ID>` | Handles `skipped`/`neutral` conclusions without false failure |
 | **Slurm batch job** | `"$PW" --preset slurm <JOB_ID>` | `squeue` drops finished jobs immediately; preset uses `slurm_ctl.sh` or `sacct`→`squeue` fallback |
-| **Herdr (`hc`) sibling agent** | `"$PW" --preset hc-idle <TERMINAL_ID>` | Adaptive `30s` working → `15s` transitioning |
 | **Anything else** | Generic `--cmd` mode below | Read [references/gotchas.md](./references/gotchas.md) first if writing a tricky CLI check |
 
 *(Run `"$PW" --list-presets` to inspect all presets in `scripts/presets/`. Every preset accepts `--slow-interval`, `--fast-interval`, `--interval`, and `--timeout` overrides.)*

@@ -12,7 +12,7 @@
         ──▶ Agent implements + writes focused smoke/invariant tests
         ──▶ Unsigned `git commit` (draft / unverified)
 
-2. Open the FULL module in the 2-Pane Neovim Cockpit (inside Herdr)
+2. Open the FULL module in the 2-Pane Neovim Cockpit (inside your multiplexer session, e.g. Rex)
         ──▶ Left: Full module source + `<space>t` (hierarchical tree) / `<space>o`/`<space>O` (fuzzy jump)
         ──▶ Diff (1-pane red/green inline): `<space>dv` (open PR vs `main`, else since last signed commit) or `<space>dV` (`HEAD~1`)
         ──▶ Right: Interactive Agent REPL (`<space>ac` opens `agy` / `pi`; `<space>as` sends `@file#Lstart-Lend`)
@@ -44,9 +44,8 @@ Rules for this workflow:
 Avoid nesting one agent harness inside another (e.g., `pi` wrapping `agy`). Keep portability at the **terminal + Markdown** layers instead:
 
 ```text
-Layer 1: Reading & Review Cockpit (Editor / ADE)
-   Herdr (outer session/worktree manager) + Neovim 3-pane cockpit today
-   |  Zed or Rex (once Linux client ships)
+Layer 1: Reading & Review Cockpit (Editor / Multiplexer)
+   Rex (outer session/worktree multiplexer) + Neovim 2-pane cockpit today
         │  Native terminal (`chansend`) / LSP
         ▼
 Layer 2: Portable Workflow & Knowledge (0% lock-in)
