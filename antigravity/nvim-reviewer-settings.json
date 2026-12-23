@@ -3,7 +3,7 @@
   "toolPermission": "request-review",
   "permissions": {
     "allow": [
-      "command(hc-handoff)",
+      "command(mux-handoff)",
       "command(git status)",
       "command(git diff)",
       "command(git log)",
@@ -25,10 +25,11 @@
     ],
     "deny": [
       "write_file(*)",
-      "command(hc run)",
-      "command(hc kill)",
-      "command(hc exec)",
-      "command(hc file)"
+      "command(rex new)",
+      "command(rex run)",
+      "command(rex kill)",
+      "command(rex send)",
+      "command(rex block close)"
     ]
   }
 }

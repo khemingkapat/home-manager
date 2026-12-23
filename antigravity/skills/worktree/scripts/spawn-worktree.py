@@ -1,27 +1,28 @@
 #!/usr/bin/env python3
 """
-Create (or reuse) a Git worktree under ~/.herdr/worktrees/<repo>/<unit>, ensure
+Create (or reuse) a Git worktree under ~/.worktrees/<repo>/<unit>, ensure
 direnv is trusted/loaded, and launch `agy --dangerously-skip-permissions` in
-Herdr GUI (`hc` / herdr-core), optionally straight into `/bolt <unit>`.
+a dedicated multiplexer session (default backend: Rex), optionally straight
+into `/bolt <unit>`.
 
 Completely GitHub-issue-agnostic: works with a GitHub issue (`--issue`), an
 ad-hoc task description (`--context`), or plain `agy` (`--no-bolt` / `--resume`).
 
 Examples:
-  # Ad-hoc worktree (no GitHub issue) -> creates branch + worktree + launches /bolt in hc
-  python3 ~/.gemini/config/skills/herdr-worktree/scripts/spawn-bolt-worktree.py \
+  # Ad-hoc worktree (no GitHub issue) -> creates branch + worktree + launches /bolt
+  python3 ~/.gemini/config/skills/worktree/scripts/spawn-worktree.py \
       --branch feat/warp-shuffle --context "Benchmark warp-shuffle reduction"
 
-  # Issue-backed worktree -> fetches issue title + launches /bolt in hc
-  python3 ~/.gemini/config/skills/herdr-worktree/scripts/spawn-bolt-worktree.py \
+  # Issue-backed worktree -> fetches issue title + launches /bolt
+  python3 ~/.gemini/config/skills/worktree/scripts/spawn-worktree.py \
       --branch feat/v2-memory --issue 12
 
   # Plain interactive agy without /bolt
-  python3 ~/.gemini/config/skills/herdr-worktree/scripts/spawn-bolt-worktree.py \
+  python3 ~/.gemini/config/skills/worktree/scripts/spawn-worktree.py \
       --branch fix/quick-tweak --no-bolt
 
   # Resume an existing worktree conversation (`agy -c --dangerously-skip-permissions`)
-  python3 ~/.gemini/config/skills/herdr-worktree/scripts/spawn-bolt-worktree.py \
+  python3 ~/.gemini/config/skills/worktree/scripts/spawn-worktree.py \
       --branch feat/v2-memory --resume
 """
 
@@ -40,18 +41,9 @@ from pathlib import Path
 BRANCH_PREFIX_RE = re.compile(
     r"^(?:feat|feature|fix|bugfix|hotfix|exp|experiment|docs|chore|refactor|perf|test|ci)/"
 )
-WORKTREES_ROOT = Path.home() / ".herdr" / "worktrees"
+WORKTREES_ROOT = Path.home() / ".worktrees"
 DEFAULT_MODEL = "gemini-4-hydrogen-medium"
-
-
-def resolve_hc_bin() -> str:
-    found = shutil.which("hc")
-    if found:
-        return found
-    fallback = Path.home() / ".local" / "bin" / "hc"
-    if fallback.is_file():
-        return str(fallback)
-    return "hc"
+DEFAULT_MUX = "rex"
 
 
 def derive_unit(branch: str) -> str:
@@ -59,10 +51,9 @@ def derive_unit(branch: str) -> str:
     return unit.replace("/", "-")
 
 
-def sanitize_hc_name(raw: str) -> str:
-    """hc --name requires 1-32 chars of [a-z0-9-_]."""
+def sanitize_session_name(raw: str) -> str:
     cleaned = re.sub(r"[^a-z0-9_-]+", "-", raw.lower()).strip("-_")
-    return (cleaned or "bolt")[:32]
+    return (cleaned or "worktree")[:48]
 
 
 def get_repo_root(cwd: Path) -> Path:
@@ -135,23 +126,6 @@ def fetch_issue_title(issue_num: str, cwd: Path) -> str:
         return ""
 
 
-def find_live_hc_terminal(hc_bin: str, name: str, cwd: Path) -> dict | None:
-    try:
-        out = subprocess.check_output(
-            [hc_bin, "ls", "--json"],
-            cwd=str(cwd),
-            stderr=subprocess.DEVNULL,
-            text=True,
-        )
-        data = json.loads(out)
-        for term in data.get("terminals", []):
-            if term.get("name") == name and term.get("state") == "live":
-                return term
-    except Exception:
-        pass
-    return None
-
-
 def build_shell_command(
     unit: str,
     issue: str | None,
@@ -183,9 +157,88 @@ def build_shell_command(
     return f"direnv allow . 2>/dev/null || true; exec direnv exec . {agy_cmd}"
 
 
+# ── Pluggable Multiplexer Backends ───────────────────────────────────────────
+
+def rex_find_session(rex_bin: str, label: str, cwd: Path) -> dict | None:
+    try:
+        out = subprocess.check_output(
+            [rex_bin, "ls", "--json"],
+            cwd=str(cwd),
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+        data = json.loads(out)
+        for sess in data.get("sessions", []):
+            if sess.get("label") == label:
+                return sess
+    except Exception:
+        pass
+    return None
+
+
+def rex_build_cmd(
+    session_name: str,
+    window_label: str,
+    worktree_path: Path,
+    shell_cmd: str,
+) -> list[str]:
+    rex_bin = shutil.which("rex") or "rex"
+    return [
+        rex_bin,
+        "new",
+        session_name,
+        "--cwd",
+        str(worktree_path),
+        "--keep-open",
+        "--window",
+        window_label,
+        "--json",
+        "--",
+        "bash",
+        "-lc",
+        shell_cmd,
+    ]
+
+
+def rex_launch(
+    session_name: str,
+    window_label: str,
+    worktree_path: Path,
+    shell_cmd: str,
+    repo_root: Path,
+) -> dict:
+    rex_bin = shutil.which("rex") or "rex"
+    existing = rex_find_session(rex_bin, session_name, repo_root)
+    if existing is not None:
+        return {
+            "status": "already_running",
+            "mux": "rex",
+            "session_id": existing.get("session_id"),
+            "session_name": session_name,
+        }
+
+    cmd = rex_build_cmd(session_name, window_label, worktree_path, shell_cmd)
+    out = subprocess.check_output(cmd, cwd=str(repo_root), text=True)
+    try:
+        res = json.loads(out)
+    except json.JSONDecodeError:
+        res = {"raw": out.strip()}
+    return {
+        "status": "launched",
+        "mux": "rex",
+        "session_name": session_name,
+        "mux_result": res,
+    }
+
+
+MUX_BACKENDS = {
+    "rex": (rex_build_cmd, rex_launch),
+}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Create/reuse a git worktree and launch agy (optionally into /bolt) via hc."
+        description="Create/reuse a git worktree and launch agy (optionally into /bolt) in a mux session."
     )
     parser.add_argument("--branch", required=True, help="Git branch name (e.g. feat/v2-memory)")
     parser.add_argument("--base", default="", help="Base ref if creating a new branch (default: origin/main or HEAD)")
@@ -193,10 +246,10 @@ def main() -> int:
     parser.add_argument("--issue", default="", help="Optional GitHub issue number for /bolt context")
     parser.add_argument("--issue-title", default="", help="Optional GitHub issue title (auto-fetched via gh if omitted)")
     parser.add_argument("--context", default="", help="Optional free-form goal/context for /bolt (no GitHub issue required)")
-    parser.add_argument("--name", default="", help="Override hc terminal name (default: <repo>-<unit>, max 32 chars)")
-    parser.add_argument("--space", default="", help="Override Herdr GUI space id (default: same as hc terminal name)")
-    parser.add_argument("--tab", default="", help="Override Herdr GUI tab id (default: <hc-name>-1)")
-    parser.add_argument("--path", default="", help="Override worktree directory path (default: ~/.herdr/worktrees/<repo>/<unit>)")
+    parser.add_argument("--name", default="", help="Override session name (default: <repo>-<unit>)")
+    parser.add_argument("--window", default="", help="Override initial tab/window label (default: <unit>)")
+    parser.add_argument("--path", default="", help="Override worktree directory path (default: ~/.worktrees/<repo>/<unit>)")
+    parser.add_argument("--mux", default=DEFAULT_MUX, choices=sorted(MUX_BACKENDS.keys()), help=f"Multiplexer backend (default: {DEFAULT_MUX})")
     parser.add_argument(
         "--model",
         default=DEFAULT_MODEL,
@@ -211,8 +264,8 @@ def main() -> int:
     repo_root = get_repo_root(cwd)
     repo = repo_root.name
     unit = args.unit.strip() or derive_unit(args.branch)
-    hc_bin = resolve_hc_bin()
-    hc_name = sanitize_hc_name(args.name.strip() or f"{repo}-{unit}")
+    session_name = sanitize_session_name(args.name.strip() or f"{repo}-{unit}")
+    window_label = args.window.strip() or unit
     base = args.base.strip() or resolve_default_base(repo_root)
     branch_exists = git_ref_exists(f"refs/heads/{args.branch}", repo_root)
 
@@ -235,7 +288,6 @@ def main() -> int:
         issue_title = fetch_issue_title(args.issue, repo_root)
 
     model = args.model.strip()
-
     shell_cmd = build_shell_command(
         unit=unit,
         issue=args.issue or None,
@@ -246,95 +298,37 @@ def main() -> int:
         model=model,
     )
 
-    space_id = args.space.strip() or hc_name
-    tab_id = args.tab.strip() or f"{hc_name}-1"
-
-    hc_cmd = [
-        hc_bin,
-        "run",
-        "--json",
-        "--bg",
-        "--no-parent",
-        "--outlive-parent",
-        "--keep",
-        "--cwd",
-        str(worktree_path),
-        "--name",
-        hc_name,
-        "--label",
-        f"herdr.space={space_id}",
-        "--label",
-        f"herdr.tab={tab_id}",
-        "--label",
-        f"repo={repo}",
-        "--label",
-        f"unit={unit}",
-        "--label",
-        f"branch={args.branch}",
-        "--",
-        "bash",
-        "-lc",
-        shell_cmd,
-    ]
+    build_mux_cmd, launch_mux = MUX_BACKENDS[args.mux]
+    mux_cmd = build_mux_cmd(session_name, window_label, worktree_path, shell_cmd)
 
     if args.dry_run:
         print(json.dumps({
+            "mux": args.mux,
             "unit": unit,
-            "hc_name": hc_name,
+            "session_name": session_name,
+            "window_label": window_label,
             "model": model,
             "branch": args.branch,
             "branch_exists": branch_exists,
             "worktree_path": str(worktree_path),
             "worktree_reused": existing_wt is not None,
             "git_worktree_cmd": git_wt_cmd,
-            "hc_cmd": hc_cmd,
+            "mux_cmd": mux_cmd,
         }, indent=2))
         return 0
 
-    # 1. Create git worktree if it does not already exist
     if git_wt_cmd is not None:
         worktree_path.parent.mkdir(parents=True, exist_ok=True)
         subprocess.check_call(git_wt_cmd, cwd=str(repo_root))
 
-    # 2. Avoid duplicating an already-live hc terminal with the same name
-    live = find_live_hc_terminal(hc_bin, hc_name, repo_root)
-    if live is not None:
-        addr = live.get("address") or hc_name
-        # Ensure herdr-app Spaces sidebar visibility even if the live terminal lacked labels
-        subprocess.run(
-            [hc_bin, "label", str(addr), f"herdr.space={space_id}", f"herdr.tab={tab_id}"],
-            cwd=str(repo_root),
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        print(json.dumps({
-            "status": "already_running",
-            "address": addr,
-            "name": hc_name,
-            "herdr_space": space_id,
-            "herdr_tab": tab_id,
-            "worktree_path": str(worktree_path),
-            "branch": args.branch,
-            "unit": unit,
-        }, indent=2))
-        return 0
-
-    # 3. Launch in Herdr GUI via hc
-    out = subprocess.check_output(hc_cmd, cwd=str(repo_root), text=True)
-    try:
-        hc_res = json.loads(out)
-    except json.JSONDecodeError:
-        hc_res = {"raw": out.strip()}
-
-    print(json.dumps({
-        "status": "launched",
+    result = launch_mux(session_name, window_label, worktree_path, shell_cmd, repo_root)
+    result.update({
         "branch": args.branch,
         "unit": unit,
-        "hc_name": hc_name,
         "model": model,
         "worktree_path": str(worktree_path),
-        "hc_result": hc_res,
-    }, indent=2))
+    })
+    print(json.dumps(result, indent=2))
     return 0
 
 
