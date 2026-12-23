@@ -8,6 +8,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     nixgl.url = "github:nix-community/nixGL";
+    rex = {
+      url = "https://pkgs.superlogical.com/rex/nix/stable.tar.gz";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -15,6 +19,7 @@
       nixpkgs,
       home-manager,
       nixgl,
+      rex,
       ...
     }:
     let
@@ -24,7 +29,10 @@
         { isDesktop }:
         home-manager.lib.homeManagerConfiguration {
           inherit pkgs;
-          modules = [ ./home.nix ];
+          modules = [
+            rex.homeManagerModules.default
+            ./home.nix
+          ];
           extraSpecialArgs = { inherit nixgl isDesktop; };
         };
     in
