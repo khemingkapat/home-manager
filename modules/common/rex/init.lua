@@ -1,5 +1,5 @@
 -- Rex keybindings (managed by Home Manager)
--- Leader convention: Ctrl+t for Tabs, Ctrl+p for Panes
+-- Leader convention: Ctrl+t for Tabs, Ctrl+p for Panes, Ctrl+Space for Finders
 
 local function bind_leader(prefix, key, action, args)
   local seq = prefix .. ">" .. key
@@ -45,17 +45,14 @@ local function resolve_session_id(ctx)
   return sid
 end
 
-local function run_picker(ctx, mode, label)
+local function open_picker(ctx, mode, arg2, arg3, label)
   local sid = resolve_session_id(ctx)
   if not sid then
-    return nil, nil
+    return
   end
   local home = os.getenv("HOME") or ""
   local cmd = home .. "/.nix-profile/bin/rex-pick"
-  local out_file = "/tmp/rex-pick-" .. mode .. "-" .. tostring(os.time()) .. "-" .. tostring(math.random(10000, 99999))
-  os.remove(out_file)
-
-  local created = rex.call("session.new_layer", {
+  rex.call("session.new_layer", {
     session_id = sid,
     bounds = { 0.18, 0.18, 0.64, 0.55 },
     focus = true,
@@ -65,48 +62,20 @@ local function run_picker(ctx, mode, label)
         label = label,
         options = {
           shell = "none",
-          command = { cmd, mode, out_file, sid },
+          command = { cmd, mode, arg2 or "", arg3 or "" },
         },
       },
     },
   })
-
-  local picker_block = created and created.block_ids and created.block_ids[1]
-  if picker_block then
-    pcall(rex.wait, "child_exited", { block_id = picker_block })
-  end
-
-  local f = io.open(out_file, "r")
-  if not f then
-    return nil, sid
-  end
-  local line = f:read("*l")
-  f:close()
-  os.remove(out_file)
-  return line, sid
 end
 
 rex.action({
   name = "pick_block",
   title = "Switch block / tab (fzf)",
   run = function(ctx)
-    local line, sid = run_picker(ctx, "blocks", "pick-block")
-    if not line or line == "" then
-      return
-    end
-    local target_window, target_block = line:match("^([^\t]+)\t([^\t]+)$")
-    if target_block and target_block ~= "" then
-      pcall(rex.call, "session.focus_block", {
-        session_id = sid,
-        block_id = target_block,
-      })
-    end
-    if target_window and target_window ~= "" then
-      rex.client.queue("session.select", {
-        session_id = sid,
-        window_id = target_window,
-      })
-    end
+    local sid = resolve_session_id(ctx)
+    local cid = (ctx and ctx.client_id) or ""
+    open_picker(ctx, "blocks", sid, cid, "pick-block")
   end,
 })
 
@@ -114,13 +83,8 @@ rex.action({
   name = "pick_session",
   title = "Switch session (fzf)",
   run = function(ctx)
-    local line = run_picker(ctx, "sessions", "pick-session")
-    if not line or line == "" then
-      return
-    end
-    rex.client.queue("session.select", {
-      session_id = line,
-    })
+    local cid = (ctx and ctx.client_id) or ""
+    open_picker(ctx, "sessions", cid, "", "pick-session")
   end,
 })
 

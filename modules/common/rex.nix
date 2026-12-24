@@ -6,15 +6,25 @@ let
     JQ="${pkgs.jq}/bin/jq"
     FZF="${pkgs.fzf}/bin/fzf"
     REX="${config.programs.rex.package}/bin/rex"
+    SETSID="${pkgs.util-linux}/bin/setsid"
+    BASH="${pkgs.bash}/bin/bash"
 
     mode="''${1:-blocks}"
-    out_file="''${2:-}"
-    sid="''${3:-}"
+    arg2="''${2:-}"
+    arg3="''${3:-}"
 
-    [[ -n "$out_file" ]] || exit 0
+    resolve_client() {
+      local want="$1"
+      "$REX" client ls --json | "$JQ" -r --arg want "$want" '
+        [(.clients // [])[] | select(.info.kind == "app" and .connection_state == "connected")] as $apps
+        | (($apps[] | select(.client_id == $want) | .client_id) // $apps[0].client_id // empty)
+      '
+    }
 
     case "$mode" in
       blocks)
+        sid="$arg2"
+        cid="$(resolve_client "$arg3")"
         if [[ -z "$sid" && -n "''${REX_BLOCK:-}" ]]; then
           sid="$("$REX" block inspect "$REX_BLOCK" --json | "$JQ" -r '.session_id // empty')"
         fi
@@ -36,10 +46,19 @@ let
         )"
         [[ -n "$selection" ]] || exit 0
         IFS=$'\t' read -r target_window target_block _ <<< "$selection"
-        printf '%s\t%s\n' "$target_window" "$target_block" > "$out_file"
+        "$SETSID" -f "$BASH" -c '
+          sleep 0.15
+          "$1" focus -s "$2" "$3" >/dev/null 2>&1 || true
+          if [[ -n "$4" ]]; then
+            "$1" -C "$4" do session.select "session_id=$2" "window_id=$5" >/tmp/rex-pick-last-err.log 2>&1 \
+              && rm -f /tmp/rex-pick-last-err.log || true
+          fi
+        ' _ "$REX" "$sid" "$target_block" "$cid" "$target_window" </dev/null >/dev/null 2>&1
         ;;
 
       sessions)
+        cid="$(resolve_client "$arg2")"
+
         selection="$(
           "$REX" ls --json | "$JQ" -r '
             (.sessions // [])[] |
@@ -48,7 +67,13 @@ let
         )"
         [[ -n "$selection" ]] || exit 0
         target_session="''${selection%%$'\t'*}"
-        printf '%s\n' "$target_session" > "$out_file"
+        if [[ -n "$cid" ]]; then
+          "$SETSID" -f "$BASH" -c '
+            sleep 0.15
+            "$1" -C "$2" do session.select "session_id=$3" >/tmp/rex-pick-last-err.log 2>&1 \
+              && rm -f /tmp/rex-pick-last-err.log || true
+          ' _ "$REX" "$cid" "$target_session" </dev/null >/dev/null 2>&1
+        fi
         ;;
     esac
   '';
