@@ -6,12 +6,22 @@ let
     JQ="${pkgs.jq}/bin/jq"
     FZF="${pkgs.fzf}/bin/fzf"
     REX="${config.programs.rex.package}/bin/rex"
-    SETSID="${pkgs.util-linux}/bin/setsid"
-    BASH="${pkgs.bash}/bin/bash"
+    REX_RUNE="$HOME/.local/bin/rex-rune"
+    WS_JSON="$HOME/.config/rex-rune/workspace.json"
 
     mode="''${1:-blocks}"
     arg2="''${2:-}"
     arg3="''${3:-}"
+
+    resolve_host_label() {
+      if [[ -f "$WS_JSON" ]]; then
+        "$JQ" -r '
+          .last_host as $last
+          | ((.hosts // [])[] | select(.endpoint == $last) | .label)
+          // (.hosts[0].label // empty)
+        ' "$WS_JSON" 2>/dev/null || true
+      fi
+    }
 
     resolve_client() {
       local want="$1"
@@ -21,10 +31,33 @@ let
       '
     }
 
+    select_target() {
+      local target_sid="$1"
+      local target_wid="$2"
+      local cid="$3"
+      local host_label
+      host_label="$(resolve_host_label)"
+
+      if [[ -x "$REX_RUNE" && -n "$host_label" ]]; then
+        local url="rex://session?host=''${host_label}&session=''${target_sid}"
+        [[ -n "$target_wid" ]] && url="''${url}&tab=''${target_wid}"
+        "$REX_RUNE" "$url" >/dev/null 2>&1 && return 0
+      fi
+
+      cid="$(resolve_client "$cid")"
+      if [[ -n "$cid" ]]; then
+        if [[ -n "$target_wid" ]]; then
+          "$REX" -C "$cid" do session.select "session_id=$target_sid" "window_id=$target_wid" >/dev/null 2>&1 || true
+        else
+          "$REX" -C "$cid" do session.select "session_id=$target_sid" >/dev/null 2>&1 || true
+        fi
+      fi
+    }
+
     case "$mode" in
       blocks)
         sid="$arg2"
-        cid="$(resolve_client "$arg3")"
+        cid="$arg3"
         if [[ -z "$sid" && -n "''${REX_BLOCK:-}" ]]; then
           sid="$("$REX" block inspect "$REX_BLOCK" --json | "$JQ" -r '.session_id // empty')"
         fi
@@ -46,19 +79,12 @@ let
         )"
         [[ -n "$selection" ]] || exit 0
         IFS=$'\t' read -r target_window target_block _ <<< "$selection"
-        "$SETSID" -f "$BASH" -c '
-          sleep 0.15
-          "$1" focus -s "$2" "$3" >/dev/null 2>&1 || true
-          if [[ -n "$4" ]]; then
-            "$1" -C "$4" do session.select "session_id=$2" "window_id=$5" >/tmp/rex-pick-last-err.log 2>&1 \
-              && rm -f /tmp/rex-pick-last-err.log || true
-          fi
-        ' _ "$REX" "$sid" "$target_block" "$cid" "$target_window" </dev/null >/dev/null 2>&1
+        "$REX" focus -s "$sid" "$target_block" >/dev/null 2>&1 || true
+        select_target "$sid" "$target_window" "$cid"
         ;;
 
       sessions)
-        cid="$(resolve_client "$arg2")"
-
+        cid="$arg2"
         selection="$(
           "$REX" ls --json | "$JQ" -r '
             (.sessions // [])[] |
@@ -67,13 +93,7 @@ let
         )"
         [[ -n "$selection" ]] || exit 0
         target_session="''${selection%%$'\t'*}"
-        if [[ -n "$cid" ]]; then
-          "$SETSID" -f "$BASH" -c '
-            sleep 0.15
-            "$1" -C "$2" do session.select "session_id=$3" >/tmp/rex-pick-last-err.log 2>&1 \
-              && rm -f /tmp/rex-pick-last-err.log || true
-          ' _ "$REX" "$cid" "$target_session" </dev/null >/dev/null 2>&1
-        fi
+        select_target "$target_session" "" "$cid"
         ;;
     esac
   '';
