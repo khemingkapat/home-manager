@@ -8,21 +8,13 @@ let
     REX="${config.programs.rex.package}/bin/rex"
 
     mode="''${1:-blocks}"
-    arg2="''${2:-}"
-    arg3="''${3:-}"
+    out_file="''${2:-}"
+    sid="''${3:-}"
 
-    resolve_client() {
-      local cid="$1"
-      if [[ -z "$cid" ]]; then
-        cid="$("$REX" client ls --json | "$JQ" -r '[(.clients // [])[] | select(.info.kind == "app" and .connection_state == "connected")][0].client_id // empty')"
-      fi
-      printf '%s' "$cid"
-    }
+    [[ -n "$out_file" ]] || exit 0
 
     case "$mode" in
       blocks)
-        sid="$arg2"
-        cid="$(resolve_client "$arg3")"
         if [[ -z "$sid" && -n "''${REX_BLOCK:-}" ]]; then
           sid="$("$REX" block inspect "$REX_BLOCK" --json | "$JQ" -r '.session_id // empty')"
         fi
@@ -44,15 +36,10 @@ let
         )"
         [[ -n "$selection" ]] || exit 0
         IFS=$'\t' read -r target_window target_block _ <<< "$selection"
-        "$REX" focus -s "$sid" "$target_block" >/dev/null 2>&1 || true
-        if [[ -n "$cid" ]]; then
-          "$REX" -C "$cid" do session.select "session_id=$sid" "window_id=$target_window" >/dev/null 2>&1 || true
-        fi
+        printf '%s\t%s\n' "$target_window" "$target_block" > "$out_file"
         ;;
 
       sessions)
-        cid="$(resolve_client "$arg2")"
-
         selection="$(
           "$REX" ls --json | "$JQ" -r '
             (.sessions // [])[] |
@@ -61,9 +48,7 @@ let
         )"
         [[ -n "$selection" ]] || exit 0
         target_session="''${selection%%$'\t'*}"
-        if [[ -n "$cid" ]]; then
-          "$REX" -C "$cid" do session.select "session_id=$target_session" >/dev/null 2>&1 || true
-        fi
+        printf '%s\n' "$target_session" > "$out_file"
         ;;
     esac
   '';
