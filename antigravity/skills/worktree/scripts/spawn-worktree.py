@@ -192,6 +192,8 @@ def rex_build_cmd(
         "--keep-open",
         "--window",
         window_label,
+        "--env",
+        "REX_SESSION_LOCKED=1",
         "--json",
         "--",
         "bash",

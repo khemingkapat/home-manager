@@ -9,10 +9,20 @@ let
 
     mode="''${1:-blocks}"
     arg2="''${2:-}"
+    arg3="''${3:-}"
+
+    resolve_client() {
+      local cid="$1"
+      if [[ -z "$cid" ]]; then
+        cid="$("$REX" client ls --json | "$JQ" -r '[(.clients // [])[] | select(.info.kind == "app" and .connection_state == "connected")][0].client_id // empty')"
+      fi
+      printf '%s' "$cid"
+    }
 
     case "$mode" in
       blocks)
         sid="$arg2"
+        cid="$(resolve_client "$arg3")"
         if [[ -z "$sid" && -n "''${REX_BLOCK:-}" ]]; then
           sid="$("$REX" block inspect "$REX_BLOCK" --json | "$JQ" -r '.session_id // empty')"
         fi
@@ -23,24 +33,25 @@ let
           "$REX" session inspect "$sid" --json | "$JQ" -r --arg self "$self_block" '
             (.windows // []) | to_entries[] as $we |
             ($we.key + 1) as $widx |
+            ($we.value.window_id) as $wid |
             ($we.value.label // "tab") as $wlabel |
             ($we.value.layers // [])[] as $layer |
             ($layer.blocks // [])[] |
             select(.block_id != $self) |
             (if $layer.kind == "floating" then " [floating]" else "" end) as $tag |
-            "\(.block_id)\t\($widx): \($wlabel)\($tag)"
-          ' | "$FZF" --height=100% --layout=reverse --border=none --prompt="Blocks > " --delimiter=$'\t' --with-nth=2 || true
+            "\($wid)\t\(.block_id)\t\($widx): \($wlabel)\($tag)"
+          ' | "$FZF" --height=100% --layout=reverse --border=none --prompt="Blocks > " --delimiter=$'\t' --with-nth=3 || true
         )"
         [[ -n "$selection" ]] || exit 0
-        target_block="''${selection%%$'\t'*}"
-        "$REX" focus -s "$sid" "$target_block" >/dev/null
+        IFS=$'\t' read -r target_window target_block _ <<< "$selection"
+        "$REX" focus -s "$sid" "$target_block" >/dev/null 2>&1 || true
+        if [[ -n "$cid" ]]; then
+          "$REX" -C "$cid" do session.select "session_id=$sid" "window_id=$target_window" >/dev/null 2>&1 || true
+        fi
         ;;
 
       sessions)
-        cid="$arg2"
-        if [[ -z "$cid" ]]; then
-          cid="$("$REX" client ls --json | "$JQ" -r '[(.clients // [])[] | select(.info.kind == "app" and .connection_state == "connected")][0].client_id // empty')"
-        fi
+        cid="$(resolve_client "$arg2")"
 
         selection="$(
           "$REX" ls --json | "$JQ" -r '
@@ -51,7 +62,7 @@ let
         [[ -n "$selection" ]] || exit 0
         target_session="''${selection%%$'\t'*}"
         if [[ -n "$cid" ]]; then
-          "$REX" -C "$cid" do session.select "session_id=$target_session" >/dev/null
+          "$REX" -C "$cid" do session.select "session_id=$target_session" >/dev/null 2>&1 || true
         fi
         ;;
     esac
@@ -78,8 +89,8 @@ in
     };
   };
 
-  # Auto-name Rex tabs after the current folder (and active app) — only when
-  # running directly inside a Rex block (never in plain terminals or nvim :term).
+  # Auto-name Rex tabs (and single-tab ad-hoc sessions) after the current folder
+  # — only when running directly inside a Rex block (never outside Rex or in nvim :term).
   programs.zsh.initContent = lib.mkAfter ''
     if [[ -n "''${REX_BLOCK:-}" && -z "''${NVIM:-}" ]] && command -v rex >/dev/null 2>&1; then
       _rex_dir_label() {
@@ -99,8 +110,25 @@ in
         rex window rename "$label" >/dev/null 2>&1 &!
       }
 
+      _rex_maybe_rename_session() {
+        [[ -n "''${REX_SESSION_LOCKED:-}" ]] && return
+        local dir="$1"
+        [[ "$dir" == "~" || "$dir" == "/" ]] && return
+        [[ "$dir" == "''${_REX_LAST_SESS_LABEL:-}" ]] && return
+        _REX_LAST_SESS_LABEL="$dir"
+        (
+          local win_count
+          win_count="$(rex session inspect "$REX_BLOCK" --json 2>/dev/null | ${pkgs.jq}/bin/jq -r '(.windows // []) | length' 2>/dev/null || echo 0)"
+          if [[ "$win_count" == "1" ]]; then
+            rex session rename "$dir" >/dev/null 2>&1
+          fi
+        ) &!
+      }
+
       _rex_precmd() {
-        _rex_set_win_label "$(_rex_dir_label)"
+        local dir="$(_rex_dir_label)"
+        _rex_set_win_label "$dir"
+        _rex_maybe_rename_session "$dir"
       }
 
       _rex_preexec() {

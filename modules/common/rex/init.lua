@@ -45,7 +45,7 @@ local function resolve_session_id(ctx)
   return sid
 end
 
-local function open_picker(ctx, mode, arg2, label)
+local function open_picker(ctx, mode, arg2, arg3, label)
   local sid = resolve_session_id(ctx)
   if not sid then
     return
@@ -62,7 +62,7 @@ local function open_picker(ctx, mode, arg2, label)
         label = label,
         options = {
           shell = "none",
-          command = { cmd, mode, arg2 or "" },
+          command = { cmd, mode, arg2 or "", arg3 or "" },
         },
       },
     },
@@ -74,7 +74,8 @@ rex.action({
   title = "Switch block / tab (fzf)",
   run = function(ctx)
     local sid = resolve_session_id(ctx)
-    open_picker(ctx, "blocks", sid, "pick-block")
+    local cid = (ctx and ctx.client_id) or ""
+    open_picker(ctx, "blocks", sid, cid, "pick-block")
   end,
 })
 
@@ -83,7 +84,7 @@ rex.action({
   title = "Switch session (fzf)",
   run = function(ctx)
     local cid = (ctx and ctx.client_id) or ""
-    open_picker(ctx, "sessions", cid, "pick-session")
+    open_picker(ctx, "sessions", cid, "", "pick-session")
   end,
 })
 
