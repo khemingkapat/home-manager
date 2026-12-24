@@ -61,8 +61,8 @@ local function open_picker(ctx, mode, arg2, label)
         flavor = "com.superlogical.terminal.shell",
         label = label,
         options = {
-          command = cmd,
-          args = { mode, arg2 or "" },
+          shell = "none",
+          command = { cmd, mode, arg2 or "" },
         },
       },
     },
