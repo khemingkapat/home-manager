@@ -54,7 +54,7 @@ local function open_picker(ctx, mode, arg2, arg3, label)
   local cmd = home .. "/.nix-profile/bin/rex-pick"
   rex.call("session.new_layer", {
     session_id = sid,
-    bounds = { 0.18, 0.18, 0.64, 0.55 },
+    bounds = { 0.08, 0.10, 0.84, 0.78 },
     focus = true,
     layout = {
       block = {

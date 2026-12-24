@@ -6,12 +6,32 @@ let
     JQ="${pkgs.jq}/bin/jq"
     FZF="${pkgs.fzf}/bin/fzf"
     REX="${config.programs.rex.package}/bin/rex"
+    TR="${pkgs.coreutils}/bin/tr"
+    TAIL="${pkgs.coreutils}/bin/tail"
     REX_RUNE="$HOME/.local/bin/rex-rune"
     WS_JSON="$HOME/.config/rex-rune/workspace.json"
+    SELF="$0"
 
     mode="''${1:-blocks}"
     arg2="''${2:-}"
     arg3="''${3:-}"
+
+    FZF_TELESCOPE_OPTS=(
+      --height=100%
+      --layout=default
+      --style=full
+      --border=none
+      --list-border=rounded
+      --list-label=' Results '
+      --input-border=rounded
+      --preview-border=rounded
+      --preview-window='right:58%:nowrap'
+      --prompt='> '
+      --pointer='>'
+      --info=inline-right
+      --no-scrollbar
+      --color='bg:#222436,fg:#c8d3f5,hl:#82aaff,bg+:#2d3f76,fg+:#c8d3f5,hl+:#ff966c,info:#828bb8,prompt:#82aaff,pointer:#82aaff,marker:#c3e88d,spinner:#c099ff,header:#828bb8,border:#589ed7,label:#589ed7,list-border:#589ed7,list-label:#589ed7,preview-border:#589ed7,preview-label:#589ed7,input-border:#ff966c,input-label:#ff966c'
+    )
 
     resolve_host_uri() {
       if [[ -f "$WS_JSON" ]]; then
@@ -51,6 +71,41 @@ let
     }
 
     case "$mode" in
+      preview-block)
+        bid="$arg2"
+        lines="''${FZF_PREVIEW_LINES:-40}"
+        "$REX" capture -b "$bid" --format=vt --trim 2>/dev/null \
+          | "$TR" -d '\r' \
+          | "$TAIL" -n "$lines" || true
+        ;;
+
+      preview-session)
+        sid="$arg2"
+        lines="''${FZF_PREVIEW_LINES:-40}"
+        view_json="$("$REX" session inspect "$sid" --json 2>/dev/null || echo '{}')"
+        printf '\033[1;38;2;130;170;255mTabs:\033[0m\n'
+        printf '%s' "$view_json" | "$JQ" -r '
+          .active_window_id as $act
+          | (.windows // []) | to_entries[]
+          | (if .value.window_id == $act then "▸" else " " end) as $mark
+          | "  \($mark) \(.key + 1): \(.value.label // "tab")"
+        '
+        printf '\033[38;2;68;74;115m────────────────────────────────────────\033[0m\n'
+        active_blk="$(printf '%s' "$view_json" | "$JQ" -r '
+          .active_window_id as $act
+          | ((.windows // [])[] | select(.window_id == $act) | .focused_block_id)
+          // (.windows[0].focused_block_id // empty)
+        ')"
+        if [[ -n "$active_blk" ]]; then
+          tab_count="$(printf '%s' "$view_json" | "$JQ" -r '(.windows // []) | length')"
+          rem=$(( lines - tab_count - 3 ))
+          (( rem < 8 )) && rem=8
+          "$REX" capture -b "$active_blk" --format=vt --trim 2>/dev/null \
+            | "$TR" -d '\r' \
+            | "$TAIL" -n "$rem" || true
+        fi
+        ;;
+
       blocks)
         sid="$arg2"
         cid="$arg3"
@@ -66,12 +121,23 @@ let
             ($we.key + 1) as $widx |
             ($we.value.window_id) as $wid |
             ($we.value.label // "tab") as $wlabel |
+            (if ($wlabel | startswith("nvim:")) then " "
+             elif ($wlabel | startswith("agy:")) then "󰚩 "
+             elif ($wlabel | startswith("ssh:")) then "󰣀 "
+             elif ($wlabel | startswith("lazygit:")) then "󰊢 "
+             else " " end) as $icon |
             ($we.value.layers // [])[] as $layer |
             ($layer.blocks // [])[] |
             select(.block_id != $self) |
-            (if $layer.kind == "floating" then " [floating]" else "" end) as $tag |
-            "\($wid)\t\(.block_id)\t\($widx): \($wlabel)\($tag)"
-          ' | "$FZF" --height=100% --layout=reverse --border=none --prompt="Blocks > " --delimiter=$'\t' --with-nth=3 || true
+            (if $layer.kind == "floating" then " [float]" else "" end) as $tag |
+            "\($wid)\t\(.block_id)\t\($icon)\($widx): \($wlabel)\($tag)"
+          ' | "$FZF" \
+            "''${FZF_TELESCOPE_OPTS[@]}" \
+            --input-label=' Find Blocks ' \
+            --preview-label=' Live Preview ' \
+            --preview="$SELF preview-block {2}" \
+            --delimiter=$'\t' \
+            --with-nth=3 || true
         )"
         [[ -n "$selection" ]] || exit 0
         IFS=$'\t' read -r target_window target_block _ <<< "$selection"
@@ -84,8 +150,14 @@ let
         selection="$(
           "$REX" ls --json | "$JQ" -r '
             (.sessions // [])[] |
-            "\(.session_id)\t\(.label // .session_id)"
-          ' | "$FZF" --height=100% --layout=reverse --border=none --prompt="Sessions > " --delimiter=$'\t' --with-nth=2 || true
+            "\(.session_id)\t󰖯 \(.label // .session_id)"
+          ' | "$FZF" \
+            "''${FZF_TELESCOPE_OPTS[@]}" \
+            --input-label=' Find Sessions ' \
+            --preview-label=' Session Preview ' \
+            --preview="$SELF preview-session {1}" \
+            --delimiter=$'\t' \
+            --with-nth=2 || true
         )"
         [[ -n "$selection" ]] || exit 0
         target_session="''${selection%%$'\t'*}"
