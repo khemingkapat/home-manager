@@ -32,61 +32,60 @@ bind_leader("ctrl+p", "l", "pane.focus.right")
 bind_leader("ctrl+p", "z", "pane.zoom")
 bind_leader("ctrl+p", "x", "pane.close")
 
--- ── Finders (Ctrl+Space leader) ──────────────────────────────────────────────
+-- ── Finders (Ctrl+Space leader — centered floating fzf pickers) ──────────────
+local function resolve_session_id(ctx)
+  local sid = (ctx and ctx.session_id) or rex.session_id
+  if not sid then
+    local res = rex.call("session.list")
+    local list = (res and res.sessions) or {}
+    if #list > 0 then
+      sid = list[1].session_id
+    end
+  end
+  return sid
+end
+
+local function open_picker(ctx, mode, arg2, label)
+  local sid = resolve_session_id(ctx)
+  if not sid then
+    return
+  end
+  local home = os.getenv("HOME") or ""
+  local cmd = home .. "/.nix-profile/bin/rex-pick"
+  rex.call("session.new_layer", {
+    session_id = sid,
+    bounds = { 0.18, 0.18, 0.64, 0.55 },
+    focus = true,
+    layout = {
+      block = {
+        flavor = "com.superlogical.terminal.shell",
+        label = label,
+        options = {
+          command = cmd,
+          args = { mode, arg2 or "" },
+        },
+      },
+    },
+  })
+end
+
 rex.action({
   name = "pick_block",
-  title = "Switch block / tab",
+  title = "Switch block / tab (fzf)",
   run = function(ctx)
-    local sid = (ctx and ctx.session_id) or rex.session_id
-    if not sid then
-      local res = rex.call("session.list")
-      local list = (res and res.sessions) or {}
-      if #list > 0 then
-        sid = list[1].session_id
-      end
-    end
-    if not sid then
-      return
-    end
-    local view = rex.call("session.view", { session_id = sid })
-    if not view then
-      return
-    end
-    local items = {}
-    for wi, win in ipairs(view.windows or {}) do
-      for _, layer in ipairs(win.layers or {}) do
-        local is_float = (layer.kind == "floating")
-        for _, blk in ipairs(layer.blocks or {}) do
-          local label = win.label or blk.label or "block"
-          local detail = is_float and "floating" or (blk.label or "")
-          table.insert(items, {
-            id = blk.block_id,
-            title = tostring(wi) .. ": " .. label,
-            detail = detail,
-          })
-        end
-      end
-    end
-    if #items == 0 then
-      return
-    end
-    local choice = rex.ui.pick({
-      title = "Switch block / tab",
-      placeholder = "Filter tabs & blocks...",
-      items = items,
-    })
-    if not choice then
-      return
-    end
-    local target = (type(choice) == "table" and (choice.id or choice.value)) or choice
-    if type(target) == "string" and target ~= "" then
-      rex.call("session.focus_block", {
-        session_id = sid,
-        block_id = target,
-      })
-    end
+    local sid = resolve_session_id(ctx)
+    open_picker(ctx, "blocks", sid, "pick-block")
   end,
 })
 
-bind_leader("ctrl+space", "s", "session.switch")
+rex.action({
+  name = "pick_session",
+  title = "Switch session (fzf)",
+  run = function(ctx)
+    local cid = (ctx and ctx.client_id) or ""
+    open_picker(ctx, "sessions", cid, "pick-session")
+  end,
+})
+
+bind_leader("ctrl+space", "s", "pick_session")
 bind_leader("ctrl+space", "b", "pick_block")

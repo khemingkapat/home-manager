@@ -1,5 +1,65 @@
-{ lib, isDesktop, ... }:
+{ config, pkgs, lib, isDesktop, ... }:
+let
+  rexPick = pkgs.writeShellScriptBin "rex-pick" ''
+    set -euo pipefail
+
+    JQ="${pkgs.jq}/bin/jq"
+    FZF="${pkgs.fzf}/bin/fzf"
+    REX="${config.programs.rex.package}/bin/rex"
+
+    mode="''${1:-blocks}"
+    arg2="''${2:-}"
+
+    case "$mode" in
+      blocks)
+        sid="$arg2"
+        if [[ -z "$sid" && -n "''${REX_BLOCK:-}" ]]; then
+          sid="$("$REX" block inspect "$REX_BLOCK" --json | "$JQ" -r '.session_id // empty')"
+        fi
+        [[ -n "$sid" ]] || exit 0
+
+        self_block="''${REX_BLOCK:-}"
+        selection="$(
+          "$REX" session inspect "$sid" --json | "$JQ" -r --arg self "$self_block" '
+            (.windows // []) | to_entries[] as $we |
+            ($we.key + 1) as $widx |
+            ($we.value.label // "tab") as $wlabel |
+            ($we.value.layers // [])[] as $layer |
+            ($layer.blocks // [])[] |
+            select(.block_id != $self) |
+            (if $layer.kind == "floating" then " [floating]" else "" end) as $tag |
+            "\(.block_id)\t\($widx): \($wlabel)\($tag)"
+          ' | "$FZF" --height=100% --layout=reverse --border=none --prompt="Blocks > " --delimiter=$'\t' --with-nth=2 || true
+        )"
+        [[ -n "$selection" ]] || exit 0
+        target_block="''${selection%%$'\t'*}"
+        "$REX" focus -s "$sid" "$target_block" >/dev/null
+        ;;
+
+      sessions)
+        cid="$arg2"
+        if [[ -z "$cid" ]]; then
+          cid="$("$REX" client ls --json | "$JQ" -r '[(.clients // [])[] | select(.info.kind == "app" and .connection_state == "connected")][0].client_id // empty')"
+        fi
+
+        selection="$(
+          "$REX" ls --json | "$JQ" -r '
+            (.sessions // [])[] |
+            "\(.session_id)\t\(.label // .session_id)"
+          ' | "$FZF" --height=100% --layout=reverse --border=none --prompt="Sessions > " --delimiter=$'\t' --with-nth=2 || true
+        )"
+        [[ -n "$selection" ]] || exit 0
+        target_session="''${selection%%$'\t'*}"
+        if [[ -n "$cid" ]]; then
+          "$REX" -C "$cid" do session.select "session_id=$target_session" >/dev/null
+        fi
+        ;;
+    esac
+  '';
+in
 {
+  home.packages = [ rexPick ];
+
   programs.rex = {
     enable = true;
     config = ./rex/init.lua;
