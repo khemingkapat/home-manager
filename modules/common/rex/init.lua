@@ -36,8 +36,22 @@ bind_leader("ctrl+p", "x", "pane.close")
 rex.action({
   name = "pick_block",
   title = "Switch block / tab",
-  run = function()
-    local view = rex.call("session.view", { session_id = rex.session_id })
+  run = function(ctx)
+    local sid = (ctx and ctx.session_id) or rex.session_id
+    if not sid then
+      local res = rex.call("session.list")
+      local list = (res and res.sessions) or {}
+      if #list > 0 then
+        sid = list[1].session_id
+      end
+    end
+    if not sid then
+      return
+    end
+    local view = rex.call("session.view", { session_id = sid })
+    if not view then
+      return
+    end
     local items = {}
     for wi, win in ipairs(view.windows or {}) do
       for _, layer in ipairs(win.layers or {}) do
@@ -67,7 +81,7 @@ rex.action({
     local target = (type(choice) == "table" and (choice.id or choice.value)) or choice
     if type(target) == "string" and target ~= "" then
       rex.call("session.focus_block", {
-        session_id = rex.session_id,
+        session_id = sid,
         block_id = target,
       })
     end
