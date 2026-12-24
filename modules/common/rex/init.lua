@@ -31,3 +31,7 @@ bind_leader("ctrl+p", "k", "pane.focus.up")
 bind_leader("ctrl+p", "l", "pane.focus.right")
 bind_leader("ctrl+p", "z", "pane.zoom")
 bind_leader("ctrl+p", "x", "pane.close")
+
+-- ── Finders (Ctrl+Space leader) ──────────────────────────────────────────────
+bind_leader("ctrl+space", "s", "session.switch")
+bind_leader("ctrl+space", "b", "client.activity")
