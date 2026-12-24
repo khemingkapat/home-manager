@@ -13,13 +13,9 @@ let
     arg2="''${2:-}"
     arg3="''${3:-}"
 
-    resolve_host_label() {
+    resolve_host_uri() {
       if [[ -f "$WS_JSON" ]]; then
-        "$JQ" -r '
-          .last_host as $last
-          | ((.hosts // [])[] | select(.endpoint == $last) | .label)
-          // (.hosts[0].label // empty)
-        ' "$WS_JSON" 2>/dev/null || true
+        "$JQ" -r '(.last_host // .hosts[0].endpoint // empty) | @uri' "$WS_JSON" 2>/dev/null || true
       fi
     }
 
@@ -35,11 +31,11 @@ let
       local target_sid="$1"
       local target_wid="$2"
       local cid="$3"
-      local host_label
-      host_label="$(resolve_host_label)"
+      local host_uri
+      host_uri="$(resolve_host_uri)"
 
-      if [[ -x "$REX_RUNE" && -n "$host_label" ]]; then
-        local url="rex://session?host=''${host_label}&session=''${target_sid}"
+      if [[ -x "$REX_RUNE" && -n "$host_uri" ]]; then
+        local url="rex://session?host=''${host_uri}&session=''${target_sid}"
         [[ -n "$target_wid" ]] && url="''${url}&tab=''${target_wid}"
         "$REX_RUNE" "$url" >/dev/null 2>&1 && return 0
       fi
