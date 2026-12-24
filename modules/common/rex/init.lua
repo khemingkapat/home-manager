@@ -33,5 +33,46 @@ bind_leader("ctrl+p", "z", "pane.zoom")
 bind_leader("ctrl+p", "x", "pane.close")
 
 -- ── Finders (Ctrl+Space leader) ──────────────────────────────────────────────
+rex.action({
+  name = "pick_block",
+  title = "Switch block / tab",
+  run = function()
+    local view = rex.call("session.view", { session_id = rex.session_id })
+    local items = {}
+    for wi, win in ipairs(view.windows or {}) do
+      for _, layer in ipairs(win.layers or {}) do
+        local is_float = (layer.kind == "floating")
+        for _, blk in ipairs(layer.blocks or {}) do
+          local label = win.label or blk.label or "block"
+          local detail = is_float and "floating" or (blk.label or "")
+          table.insert(items, {
+            id = blk.block_id,
+            title = tostring(wi) .. ": " .. label,
+            detail = detail,
+          })
+        end
+      end
+    end
+    if #items == 0 then
+      return
+    end
+    local choice = rex.ui.pick({
+      title = "Switch block / tab",
+      placeholder = "Filter tabs & blocks...",
+      items = items,
+    })
+    if not choice then
+      return
+    end
+    local target = (type(choice) == "table" and (choice.id or choice.value)) or choice
+    if type(target) == "string" and target ~= "" then
+      rex.call("session.focus_block", {
+        session_id = rex.session_id,
+        block_id = target,
+      })
+    end
+  end,
+})
+
 bind_leader("ctrl+space", "s", "session.switch")
-bind_leader("ctrl+space", "b", "client.activity")
+bind_leader("ctrl+space", "b", "pick_block")
