@@ -75,6 +75,9 @@ class Lifecycle(unittest.TestCase):
         main.write_text("result = 42\n")
         self.cli("implement", "--evidence", "Implemented result")
         subprocess.run([sys.executable, "-B", test], check=True)
+        # Verification must not require a writable Git index (Codex workspace sandbox).
+        lock = self.repo.root / ".git/index.lock"
+        lock.write_text("fixture")
         self.cli("green", "--evidence", "python test.py passed")
         self.cli("verify", "--evidence", "Independent rerun passed")
         if mode == "strict":
@@ -92,6 +95,8 @@ class Lifecycle(unittest.TestCase):
         manifest = self.repo.root / ".aidlc/gate_c_demo.manifest"
         saved = manifest.read_bytes()
         closed = self.cli("close", "--evidence", "Recorded outcome")
+        self.assertEqual(lock.read_text(), "fixture")
+        lock.unlink()
         self.assertEqual(closed["phase"], "done")
         self.assertEqual(closed["locked"], {})
         directory = self.repo.root / ".aidlc"

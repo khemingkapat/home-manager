@@ -82,7 +82,9 @@ def status(state):
 def reviewed_files(state):
     # Include the index independently: staged bytes can differ from the worktree.
     paths = [p for p in state["allow"] if os.path.lexists(p)]
-    return {"index": git("write-tree"), "files": integrity.snapshot(Path.cwd(), paths),
+    entries = subprocess.check_output(["git", "ls-files", "--stage", "-z"])
+    require(not git("ls-files", "--unmerged"), "unresolved index conflicts")
+    return {"index": hashlib.sha256(entries).hexdigest(), "files": integrity.snapshot(Path.cwd(), paths),
             "modes": {p: Path(p).stat().st_mode for p in paths}}
 
 
