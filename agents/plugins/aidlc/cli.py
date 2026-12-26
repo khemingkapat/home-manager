@@ -82,7 +82,15 @@ def status(state):
 def reviewed_files(state):
     # Include the index independently: staged bytes can differ from the worktree.
     paths = [p for p in state["allow"] if os.path.lexists(p)]
-    return {"index": git("write-tree"), "files": integrity.snapshot(Path.cwd(), paths)}
+    return {"index": git("write-tree"), "files": integrity.snapshot(Path.cwd(), paths),
+            "modes": {p: Path(p).stat().st_mode for p in paths}}
+
+
+def check_index(approved):
+    staged = subprocess.check_output(["git", "diff", "--cached", "--name-only", "--no-renames", "-z"])
+    for name in set(map(os.fsdecode, staged.split(b"\0"))) & approved.keys():
+        blob = subprocess.check_output(["git", "show", ":" + name])
+        require(hashlib.sha256(blob).hexdigest() == approved[name], f"staged bytes differ: {name}")
 
 
 def check(state, manifest):
@@ -92,6 +100,7 @@ def check(state, manifest):
     if "spec_hash" in state:
         spec = state["spec"]
         require(integrity.snapshot(root, [spec])[spec] == state["spec_hash"], "approved spec changed")
+        check_index({spec: state["spec_hash"], **state["locked"]})
     if state["phase"] in ("c", "implement", "green", "verify", "d", "close"):
         integrity.verify(root, manifest, state["locked"])
     if state["phase"] in ("verify", "d", "close"):
@@ -180,6 +189,13 @@ def run(args):
                     "wrong worktree or branch")
             require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", state["unit"]), "invalid unit")
             manifest = Path(f".aidlc/gate_c_{state['unit']}.manifest")
+            if args.command == "close" and state["phase"] == "done":
+                archive = path.parent / (state["unit"] + ".closed.json")
+                require(json.loads(archive.read_text()) == state, "closure archive mismatch")
+                if manifest.exists():
+                    integrity.verify(root, manifest, state["candidate"])
+                    manifest.unlink()
+                return status(state)
             if args.command == "status":
                 return status(state)
             if args.command == "check":
@@ -190,11 +206,12 @@ def run(args):
             else:
                 transition(state, args, manifest)
         text = json.dumps(state, indent=2, sort_keys=True) + "\n"
+        if state["phase"] == "done":
+            atomic(path.parent / (state["unit"] + ".closed.json"), text)
         atomic(path, text)
         if args.command == "reopen" and not state["locked"]:
             manifest.unlink(missing_ok=True)
         if state["phase"] == "done":
-            atomic(path.parent / (state["unit"] + ".closed.json"), text)
             manifest.unlink()
         return status(state)
     finally:

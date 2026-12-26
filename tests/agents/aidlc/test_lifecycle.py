@@ -65,6 +65,12 @@ class Lifecycle(unittest.TestCase):
         if mode == "strict":
             self.gate("c", "agent", reject=True)
             self.check_resume()
+        if mode == "strict":
+            test.write_text("assert True\n")
+            self.repo.git("add", "src/test.py")
+            test.write_text(original)
+            self.gate("c", actor, reject=True)
+            self.repo.git("add", "src/test.py")
         self.gate("c", actor)
         main.write_text("result = 42\n")
         self.cli("implement", "--evidence", "Implemented result")
@@ -75,9 +81,16 @@ class Lifecycle(unittest.TestCase):
             test.write_text("assert True\n")
             self.gate("d", "chat", reject=True)
             test.write_text(original)
+        if mode == "strict":
+            permissions = main.stat().st_mode
+            main.chmod(permissions ^ 0o100)
+            self.gate("d", "chat", reject=True)
+            main.chmod(permissions)
         if not intermediate:
             self.gate("d", "agent", reject=True)
         self.gate("d", "agent" if intermediate else "chat")
+        manifest = self.repo.root / ".aidlc/gate_c_demo.manifest"
+        saved = manifest.read_bytes()
         closed = self.cli("close", "--evidence", "Recorded outcome")
         self.assertEqual(closed["phase"], "done")
         self.assertEqual(closed["locked"], {})
@@ -86,6 +99,9 @@ class Lifecycle(unittest.TestCase):
         archive = json.loads((directory / "demo.closed.json").read_text())
         self.assertEqual(archive["history"], closed["history"])
         self.assertEqual(archive["phase"], "done")
+        manifest.write_bytes(saved)  # interrupted after recording done
+        self.assertEqual(self.cli("close"), closed)
+        self.assertFalse(manifest.exists())
         self.cli("start", "next")
 
     def check_resume(self):
