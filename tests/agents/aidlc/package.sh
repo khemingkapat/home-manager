@@ -2,6 +2,24 @@
 # Smoke-test generated adapters and the packaged executable without activation.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
+# Disabling the shared implementation must not resurrect a legacy plugin.
+disabled=$(nix build --no-link --impure --print-out-paths --expr '
+  let f = builtins.getFlake (toString ./.);
+      off = profile: (f.homeConfigurations.${profile}.extendModules {
+        modules = [({lib,...}: { agents.aidlc.enable = lib.mkForce false; })];
+      }).activationPackage;
+  in [ (off "khemi") (off "khemi-wsl") ]')
+for generation in $disabled; do
+    for path in home-files/.gemini/config/plugins/aidlc home-files/.codex/hooks.json \
+                home-files/.codex/skills/{analyze-gap,design-spec,audit-spec,audit-tests,bolt,verify} \
+                home-path/bin/aidlc; do
+        [[ ! -e "$generation/$path" && ! -L "$generation/$path" ]] || {
+            echo "Unexpected AI-DLC registration: $generation/$path" >&2
+            exit 1
+        }
+    done
+    test -L "$generation/home-files/.gemini/config/agents"
+done
 gen=$(nix build --no-link --impure --print-out-paths --expr '
   let f = builtins.getFlake (toString ./.);
   in (f.homeConfigurations.khemi.extendModules {
