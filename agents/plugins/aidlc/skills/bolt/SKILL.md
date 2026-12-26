@@ -7,7 +7,7 @@ description: Coordinate a full sequential AI-DLC unit with independent audits, l
 
 The coordinator owns the CLI. Standalone skills never advance it. Start with `aidlc status` in the intended worktree. Read project instructions and any existing project context, unit index, working agreement and decisions. If active, recover the recorded unit, branch, mode, revision, evidence and next step. Stop on conflicts or legacy-only state. Never invent approvals from prior conversation summaries.
 
-For new work resolve the approved branch and scope. Use the managed worktree launcher for isolation. Follow repo branching rules. Run `aidlc start UNIT` (strict by default). Use `--mode milestone` or `--mode autonomous` only with explicit authority. Never change mode to bypass a paused gate.
+For new work resolve the approved branch and scope. Use the managed worktree launcher for isolation. Follow repo branching rules. Run `aidlc start UNIT` (strict by default). For delegated work pass `--mode milestone` or `--mode autonomous` and `--authorization "approved scope and boundary"`. For units inside an approved milestone use `--intermediate` except on its last unit. Never change mode to bypass a paused gate.
 
 ## Context boundaries
 
@@ -25,3 +25,18 @@ Run the command matching the current phase only after the work succeeds. Use con
 6. After D, close with `aidlc close --evidence "…"`. Update the project Bolt Log, unit index and decisions where applicable. Preserve separate unsigned local commits for approved tracked spec, locked tests, implementation and closure. Push, PR and merge require separate human confirmation.
 
 At each gate, consult status and wait for the configured decision channel. If the channel is unavailable, pause. Never edit state, manifests or receipts to simulate a transition.
+
+
+## Decision cards
+
+Read `aidlc status` immediately before asking. If `decision_by` is `chat`, use the harness's interactive multiple-choice tool (Codex question card or Antigravity ask_question). If unavailable, ask the same short numbered question in chat and wait. Say what passed, any risks and what happens next in plain English. Offer the relevant choices and accept a custom reply.
+
+| Gate | Choices |
+| --- | --- |
+| A+B | Approve and write tests · Revise the plan · Show the spec · Pause |
+| C | Approve and implement · Revise tests · Show the failed test output · Pause |
+| D | Accept and close locally · Request fixes · Show verification evidence · Pause |
+
+Only an explicit approval advances a human gate. Record `aidlc GATE --actor chat --revision TOKEN --evidence "user selection"` using the shown revision and lowercase gate (ab, c, d). This records a reported decision, not independent identity verification. Never treat silence, a question or a request for details as consent. For delegated gates, record the independent review result with `--actor agent`. Never label that a chat decision.
+
+If the user requests changes, record `aidlc reopen --to spec|tests|implement --revision TOKEN --evidence "requested change"` with the applicable earlier stage. Reopening tests releases the lock and requires fresh negative proof and review. Never unlock for a failed implementation. Recheck status after any interruption.

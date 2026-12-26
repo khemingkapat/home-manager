@@ -49,7 +49,10 @@ def start(root, args):
             else f".aidlc/units/{unit}/spec.md")
     require(not Path(spec).exists(), "existing spec requires explicit review before import")
     require(Path(spec).resolve() == root / spec, "spec path contains symlink")
-    return dict(unit=unit, phase="gap", mode=args.mode, root=str(root), baseline=git("rev-parse", "HEAD"),
+    require(args.mode == "strict" or args.authorization.strip(), "missing delegation authorization")
+    require(not args.intermediate or args.mode == "milestone", "only milestone can be intermediate")
+    return dict(unit=unit, phase="gap", mode=args.mode, authorization=args.authorization,
+                intermediate=args.intermediate, root=str(root), baseline=git("rev-parse", "HEAD"),
                 branch=git("symbolic-ref", "--short", "HEAD"), spec=spec, locked={}, history=[])
 
 
@@ -57,6 +60,29 @@ def scope(state):
     files = integrity.changed(Path.cwd(), state["baseline"])
     outside = {p for p in files if not p.startswith(".aidlc/")} - set(state["allow"])
     require(not outside, f"outside approved scope: {sorted(outside)}")
+
+
+def revision(state):
+    return hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
+
+
+def decision(state):
+    if state["mode"] == "strict" or (state["phase"] == "d" and not state["intermediate"]):
+        return "chat"
+    return "agent"
+
+
+def status(state):
+    result = dict(state, revision=revision(state))
+    if state["phase"] in GATES:
+        result["decision_by"] = decision(state)
+    return result
+
+
+def reviewed_files(state):
+    # Include the index independently: staged bytes can differ from the worktree.
+    paths = [p for p in state["allow"] if os.path.lexists(p)]
+    return {"index": git("write-tree"), "files": integrity.snapshot(Path.cwd(), paths)}
 
 
 def check(state, manifest):
@@ -68,6 +94,8 @@ def check(state, manifest):
         require(integrity.snapshot(root, [spec])[spec] == state["spec_hash"], "approved spec changed")
     if state["phase"] in ("c", "implement", "green", "verify", "d", "close"):
         integrity.verify(root, manifest, state["locked"])
+    if state["phase"] in ("verify", "d", "close"):
+        require(reviewed_files(state) == state["reviewed"], "reviewed files changed")
     if state["phase"] in ("green", "verify", "d", "close"):
         scope(state)
 
@@ -80,7 +108,11 @@ def transition(state, args, manifest):
     evidence = getattr(args, "evidence", "").strip()
     actor = "worker"
     if step in GATES:
-        raise ValueError("human approval channel pending")
+        require(args.revision == revision(state), "stale or missing decision revision")
+        require(args.actor in ("chat", "agent") and
+                (args.actor == "chat" or decision(state) == "agent"), "expected chat approval")
+        require(evidence, "missing decision evidence")
+        actor = args.actor
     elif step == "spec":
         allowed = [valid_path(p) for p in args.allow]
         spec = state["spec"]
@@ -102,10 +134,31 @@ def transition(state, args, manifest):
         else:
             atomic(manifest, "".join(f"{digest}  {path}\n" for path, digest in hashes.items()))
         state["locked"] = hashes
+    if step == "green":
+        state["reviewed"] = reviewed_files(state)
     if step == "close":
         state["locked"] = {}
-    state["history"].append(dict(step=step, actor=actor, evidence=evidence, head=git("rev-parse", "HEAD")))
+    state["history"].append(dict(step=step, actor=actor, evidence=evidence, revision=revision(state), head=git("rev-parse", "HEAD")))
     state["phase"] = STEPS[STEPS.index(step) + 1]
+
+
+def reopen(state, args, manifest):
+    require(args.revision == revision(state), "stale or missing decision revision")
+    require(args.evidence.strip(), "missing chat approval to reopen")
+    require(state["phase"] != "done" and STEPS.index(args.to) <= STEPS.index(state["phase"]),
+            "cannot skip ahead or reopen closed unit")
+    if args.to == "implement":
+        integrity.verify(Path.cwd(), manifest, state["locked"])
+    else:
+        state["locked"] = {}
+        state.pop("candidate", None)
+        if args.to == "spec":
+            state.pop("spec_hash", None)
+            state.pop("allow", None)
+    state.pop("reviewed", None)
+    state["history"].append(dict(step="reopen", to=args.to, actor="chat", revision=args.revision,
+                                 evidence=args.evidence, head=git("rev-parse", "HEAD")))
+    state["phase"] = args.to
 
 
 def run(args):
@@ -128,17 +181,22 @@ def run(args):
             require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", state["unit"]), "invalid unit")
             manifest = Path(f".aidlc/gate_c_{state['unit']}.manifest")
             if args.command == "status":
-                return state
+                return status(state)
             if args.command == "check":
                 check(state, manifest)
                 return dict(ok=True, phase=state["phase"])
-            transition(state, args, manifest)
+            if args.command == "reopen":
+                reopen(state, args, manifest)
+            else:
+                transition(state, args, manifest)
         text = json.dumps(state, indent=2, sort_keys=True) + "\n"
         atomic(path, text)
+        if args.command == "reopen" and not state["locked"]:
+            manifest.unlink(missing_ok=True)
         if state["phase"] == "done":
             atomic(path.parent / (state["unit"] + ".closed.json"), text)
             manifest.unlink()
-        return state
+        return status(state)
     finally:
         os.close(fd)
 
@@ -149,12 +207,21 @@ def main():
     init = sub.add_parser("start")
     init.add_argument("unit")
     init.add_argument("--mode", choices=["strict", "milestone", "autonomous"], default="strict")
+    init.add_argument("--authorization", default="", help="User-approved scope for delegated checks")
+    init.add_argument("--intermediate", action="store_true", help="Unit inside a larger approved milestone")
+    redo = sub.add_parser("reopen", help="Record a user-requested revision and invalidate later work")
+    redo.add_argument("--to", choices=["spec", "tests", "implement"], required=True)
+    redo.add_argument("--revision", required=True)
+    redo.add_argument("--evidence", required=True)
     for name in ["status", "check", *STEPS[:-1]]:
         command = sub.add_parser(name)
         if name == "spec":
             command.add_argument("--allow", required=True, nargs="+")
         elif name not in ("status", "check"):
             command.add_argument("--evidence", default="")
+        if name in GATES:
+            command.add_argument("--actor", choices=["chat", "agent"])
+            command.add_argument("--revision")
         if name == "tests":
             command.add_argument("--test", required=True, nargs="+")
     try:
