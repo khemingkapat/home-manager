@@ -161,6 +161,12 @@ EOF
       exit 0
     fi
 
-    rex send -b "$target" "$message"
+    if [[ "$target_agent" == codex ]]; then
+      # Raw bursts can make Codex treat Enter as part of a multiline paste.
+      printf '\033[200~%s\033[201~' "$message" | rex send -b "$target"
+      sleep 0.2
+    else
+      rex send -b "$target" -- "$message"
+    fi
     rex send-key -b "$target" enter
     echo "mux-handoff: sent to $target ($target_agent) in session '$session_id'"
