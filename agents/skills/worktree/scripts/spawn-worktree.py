@@ -1,35 +1,11 @@
 #!/usr/bin/env python3
-"""
-Create (or reuse) a Git worktree under ~/.worktrees/<repo>/<unit>, ensure
-direnv is trusted/loaded, and launch `agy --dangerously-skip-permissions` in
-a dedicated multiplexer session (default backend: Rex), optionally straight
-into `/bolt <unit>`.
-
-Completely GitHub-issue-agnostic: works with a GitHub issue (`--issue`), an
-ad-hoc task description (`--context`), or plain `agy` (`--no-bolt` / `--resume`).
-
-Examples:
-  # Ad-hoc worktree (no GitHub issue) -> creates branch + worktree + launches /bolt
-  python3 ~/.gemini/config/skills/worktree/scripts/spawn-worktree.py \
-      --branch feat/warp-shuffle --context "Benchmark warp-shuffle reduction"
-
-  # Issue-backed worktree -> fetches issue title + launches /bolt
-  python3 ~/.gemini/config/skills/worktree/scripts/spawn-worktree.py \
-      --branch feat/v2-memory --issue 12
-
-  # Plain interactive agy without /bolt
-  python3 ~/.gemini/config/skills/worktree/scripts/spawn-worktree.py \
-      --branch fix/quick-tweak --no-bolt
-
-  # Resume an existing worktree conversation (`agy -c --dangerously-skip-permissions`)
-  python3 ~/.gemini/config/skills/worktree/scripts/spawn-worktree.py \
-      --branch feat/v2-memory --resume
-"""
+"""Launch agy or Codex in a managed Git worktree and Rex session."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shlex
 import shutil
@@ -126,53 +102,36 @@ def fetch_issue_title(issue_num: str, cwd: Path) -> str:
         return ""
 
 
-def build_shell_command(
-    unit: str,
-    issue: str | None,
-    issue_title: str,
-    context: str,
-    resume: bool,
-    no_bolt: bool,
-    model: str = DEFAULT_MODEL,
-) -> str:
-    agy_parts = ["agy"]
-    if resume:
-        agy_parts.append("-c")
+def harness_file(worktree: Path) -> Path:
+    git_dir = subprocess.check_output(
+        ["git", "rev-parse", "--absolute-git-dir"], cwd=worktree, text=True
+    ).strip()
+    return Path(git_dir) / "agent-worktree-harness"
+
+
+def build_shell_command(harness: str, model: str, mode: str, prompt: str) -> str:
+    worker = [harness]
+    if mode == "resume":
+        worker.extend(["-c"] if harness == "agy" else ["resume", "--last"])
     if model:
-        agy_parts.extend(["--model", model])
-    agy_parts.append("--dangerously-skip-permissions")
+        worker.extend(["--model", model])
+    if harness == "agy":
+        worker.append("--dangerously-skip-permissions")
+        if mode == "bolt":
+            worker.extend(["-i", prompt])
+    elif mode == "prompt":
+        worker.extend(["--", prompt])
 
-    if not resume and not no_bolt:
-        prompt = f"/bolt {unit}"
-        if issue:
-            if issue_title:
-                prompt += f" (GitHub Issue #{issue}: {issue_title})"
-            else:
-                prompt += f" (GitHub Issue #{issue})"
-        if context:
-            prompt += f" — {context}"
-        agy_parts.extend(["-i", prompt])
-
-    agy_cmd = " ".join(shlex.quote(p) for p in agy_parts)
-    return f"direnv allow . 2>/dev/null || true; exec direnv exec . {agy_cmd}"
+    return f"direnv allow . 2>/dev/null || true; exec direnv exec . {shlex.join(worker)}"
 
 
 # ── Pluggable Multiplexer Backends ───────────────────────────────────────────
 
 def rex_find_session(rex_bin: str, label: str, cwd: Path) -> dict | None:
-    try:
-        out = subprocess.check_output(
-            [rex_bin, "ls", "--json"],
-            cwd=str(cwd),
-            stderr=subprocess.DEVNULL,
-            text=True,
-        )
-        data = json.loads(out)
-        for sess in data.get("sessions", []):
-            if sess.get("label") == label:
-                return sess
-    except Exception:
-        pass
+    out = subprocess.check_output([rex_bin, "ls", "--json"], cwd=cwd, text=True)
+    for sess in json.loads(out)["sessions"]:
+        if sess.get("label") == label:
+            return sess
     return None
 
 
@@ -209,16 +168,6 @@ def rex_launch(
     shell_cmd: str,
     repo_root: Path,
 ) -> dict:
-    rex_bin = shutil.which("rex") or "rex"
-    existing = rex_find_session(rex_bin, session_name, repo_root)
-    if existing is not None:
-        return {
-            "status": "already_running",
-            "mux": "rex",
-            "session_id": existing.get("session_id"),
-            "session_name": session_name,
-        }
-
     cmd = rex_build_cmd(session_name, window_label, worktree_path, shell_cmd)
     out = subprocess.check_output(cmd, cwd=str(repo_root), text=True)
     try:
@@ -240,25 +189,22 @@ MUX_BACKENDS = {
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Create/reuse a git worktree and launch agy (optionally into /bolt) in a mux session."
+        description="Create/reuse a git worktree and launch agy or Codex in a mux session."
     )
     parser.add_argument("--branch", required=True, help="Git branch name (e.g. feat/v2-memory)")
     parser.add_argument("--base", default="", help="Base ref if creating a new branch (default: origin/main or HEAD)")
     parser.add_argument("--unit", default="", help="Override unit name (default: derived from --branch)")
-    parser.add_argument("--issue", default="", help="Optional GitHub issue number for /bolt context")
+    parser.add_argument("--issue", default="", help="Optional GitHub issue number for worker context")
     parser.add_argument("--issue-title", default="", help="Optional GitHub issue title (auto-fetched via gh if omitted)")
-    parser.add_argument("--context", default="", help="Optional free-form goal/context for /bolt (no GitHub issue required)")
+    parser.add_argument("--context", default="", help="Optional free-form goal/context for the worker (no GitHub issue required)")
     parser.add_argument("--name", default="", help="Override session name (default: <repo>-<unit>)")
     parser.add_argument("--window", default="", help="Override initial tab/window label (default: <unit>)")
     parser.add_argument("--path", default="", help="Override worktree directory path (default: ~/.worktrees/<repo>/<unit>)")
     parser.add_argument("--mux", default=DEFAULT_MUX, choices=sorted(MUX_BACKENDS.keys()), help=f"Multiplexer backend (default: {DEFAULT_MUX})")
-    parser.add_argument(
-        "--model",
-        default=DEFAULT_MODEL,
-        help=f"Model for the agy CLI session (default: {DEFAULT_MODEL}; pass empty string to use agy default)",
-    )
-    parser.add_argument("--resume", action="store_true", help="Launch with `agy -c` instead of starting `/bolt`")
-    parser.add_argument("--no-bolt", action="store_true", help="Launch plain `agy --dangerously-skip-permissions` without `/bolt`")
+    parser.add_argument("--harness", choices=("agy", "codex"), help="Override the remembered or configured worker")
+    parser.add_argument("--model", help=f"Worker model (agy defaults to {DEFAULT_MODEL}, Codex uses its own default)")
+    parser.add_argument("--resume", action="store_true", help="Resume the last conversation in this worktree")
+    parser.add_argument("--no-bolt", action="store_true", help="Start without an initial prompt")
     parser.add_argument("--dry-run", action="store_true", help="Print planned commands without executing")
     args = parser.parse_args()
 
@@ -285,20 +231,50 @@ def main() -> int:
     else:
         git_wt_cmd = ["git", "worktree", "add", "-b", args.branch, str(worktree_path), base]
 
-    issue_title = args.issue_title.strip()
-    if args.issue and not issue_title and not args.resume and not args.no_bolt:
-        issue_title = fetch_issue_title(args.issue, repo_root)
+    harness = args.harness
+    if harness is None and args.resume and existing_wt is not None:
+        marker = harness_file(existing_wt)
+        if marker.exists():
+            harness = marker.read_text().strip()
+    if harness is None:
+        harness = os.environ.get("AGENT_WORKTREE_HARNESS", "agy")
+    if harness not in ("agy", "codex"):
+        parser.error(f"invalid harness {harness!r}, expected agy or codex")
 
-    model = args.model.strip()
-    shell_cmd = build_shell_command(
-        unit=unit,
-        issue=args.issue or None,
-        issue_title=issue_title,
-        context=args.context.strip(),
-        resume=args.resume,
-        no_bolt=args.no_bolt,
-        model=model,
-    )
+    if not args.dry_run:
+        for executable in (harness, args.mux, "direnv"):
+            if not shutil.which(executable):
+                parser.error(f"missing executable: {executable}")
+        existing = rex_find_session("rex", session_name, repo_root)
+        if existing is not None:
+            print(json.dumps({
+                "status": "already_running",
+                "mux": args.mux,
+                "session_id": existing.get("session_id"),
+                "session_name": session_name,
+            }, indent=2))
+            return 0
+
+    model = DEFAULT_MODEL if harness == "agy" else ""
+    if args.model is not None:
+        model = args.model.strip()
+    mode = "resume" if args.resume else "plain"
+    prompt = ""
+    if not args.resume and not args.no_bolt:
+        if harness == "agy":
+            mode = "bolt"
+            prompt = f"/bolt {unit}"
+        elif args.context or args.issue:
+            mode = "prompt"
+        if args.issue:
+            title = args.issue_title.strip() or fetch_issue_title(args.issue, repo_root)
+            issue = f"GitHub Issue #{args.issue}" + (f": {title}" if title else "")
+            prompt = f"{prompt} ({issue})" if prompt else issue
+        if args.context:
+            prompt = f"{prompt} — {args.context}" if prompt else args.context
+
+    shell_cmd = build_shell_command(harness, model, mode, prompt)
+    worker = {"harness": harness, "mode": mode, "model": model}
 
     build_mux_cmd, launch_mux = MUX_BACKENDS[args.mux]
     mux_cmd = build_mux_cmd(session_name, window_label, worktree_path, shell_cmd)
@@ -309,7 +285,7 @@ def main() -> int:
             "unit": unit,
             "session_name": session_name,
             "window_label": window_label,
-            "model": model,
+            **worker,
             "branch": args.branch,
             "branch_exists": branch_exists,
             "worktree_path": str(worktree_path),
@@ -321,13 +297,14 @@ def main() -> int:
 
     if git_wt_cmd is not None:
         worktree_path.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.check_call(git_wt_cmd, cwd=str(repo_root))
+        subprocess.check_call(git_wt_cmd, cwd=str(repo_root), stdout=sys.stderr)
 
     result = launch_mux(session_name, window_label, worktree_path, shell_cmd, repo_root)
+    harness_file(worktree_path).write_text(harness + "\n")
     result.update({
         "branch": args.branch,
         "unit": unit,
-        "model": model,
+        **worker,
         "worktree_path": str(worktree_path),
     })
     print(json.dumps(result, indent=2))
