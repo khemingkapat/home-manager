@@ -1,6 +1,6 @@
 # Repo-Local Agent Guidelines: home-manager
 
-> Extends `~/.gemini/config/AGENTS.md`. Solo dotfiles & workstation control plane (`khemlaptop`).
+> Extends `agents/AGENTS.md`. Solo dotfiles & workstation control plane (`khemlaptop`).
 
 ## 1. Machine & Nix Baseline
 - **Hardware (`khemlaptop`):** Dell 7306 2-in-1 running Ubuntu 26.04 with **no NVIDIA GPU** (`nixGL` uses `mesa`; GPU compute runs remotely on KMUTT Slurm HPC).

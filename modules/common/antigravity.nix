@@ -1,4 +1,4 @@
-{ config, pkgs, ... }:
+{ config, pkgs, agentInstructions, ... }:
 let
   hmPath = "${config.home.homeDirectory}/.config/home-manager";
 
@@ -180,8 +180,7 @@ in
   # Only link authored, portable Antigravity configs (leave runtime state,
   # marketplace plugins, auth.json, and external hooks untouched).
   home.file = {
-    ".gemini/config/AGENTS.md".source =
-      config.lib.file.mkOutOfStoreSymlink "${hmPath}/antigravity/AGENTS.md";
+    ".gemini/config/AGENTS.md".text = agentInstructions "antigravity";
     ".gemini/config/agents".source =
       config.lib.file.mkOutOfStoreSymlink "${hmPath}/antigravity/agents";
     ".gemini/config/skills".source =
