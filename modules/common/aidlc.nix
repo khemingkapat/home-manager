@@ -7,7 +7,7 @@ let
   '';
   hook = harness: event: {
     type = "command";
-    command = "${python} -B ${src}/hooks.py ${harness} ${event}";
+    command = "${python} -B ${../../agents/plugins/aidlc/hooks.py} ${harness} ${event}";
     timeout = 10;
   };
   guard = harness: matcher: {
