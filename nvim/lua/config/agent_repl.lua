@@ -1,8 +1,4 @@
--- Lightweight iron.nvim-style Agent REPL bridge (zero external plugins).
--- Opens a CLI agent (`agy` by default, or `pi` via `vim.g.agent_repl_cmd`) in a
--- right vertical terminal split and sends `@path/to/file#Lstart-Lend` references
--- via `vim.fn.chansend` without pressing Enter so you can type your question.
-
+-- Send review context to a persistent terminal without pressing Enter.
 local M = {}
 
 local state = {
@@ -14,24 +10,30 @@ local state = {
 local comment_ns = vim.api.nvim_create_namespace("agent_repl_review_comments")
 local comments = {}
 
-local REVIEW_SETTINGS_PATH = vim.fn.expand("~/.config/home-manager/antigravity/nvim-reviewer-settings.json")
+local function default_harness()
+  return vim.env.NVIM_REVIEWER or "agy"
+end
+
+local function available(name)
+  if vim.fn.executable("nvim-reviewer") == 0 then
+    vim.notify("Missing nvim-reviewer launcher. Activate Home Manager first.", vim.log.levels.ERROR)
+    return false
+  end
+  if (name ~= "agy" and name ~= "codex") or vim.fn.executable(name) == 0 then
+    vim.notify("Reviewer unavailable: " .. name .. ". Use <Space>aC to choose another.", vim.log.levels.ERROR)
+    return false
+  end
+  return true
+end
 
 local function get_cmd()
-  if vim.g.agent_repl_cmd ~= nil then
-    return vim.g.agent_repl_cmd
+  if not state.selection and vim.g.agent_repl_cmd ~= nil then
+    return vim.g.agent_repl_cmd, "custom"
   end
-  local cmd = {
-    "agy",
-    "--agent",
-    "nvim-reviewer",
-    "--model",
-    "gemini-4-neon-high",
-  }
-  if vim.fn.filereadable(REVIEW_SETTINGS_PATH) == 1 then
-    table.insert(cmd, "--settings")
-    table.insert(cmd, REVIEW_SETTINGS_PATH)
+  local name = state.selection or default_harness()
+  if available(name) then
+    return { "nvim-reviewer", name }, name
   end
-  return cmd
 end
 
 local function is_buf_alive()
@@ -69,13 +71,15 @@ local function ensure_open()
     return state.job_id, false
   end
 
+  local cmd, name = get_cmd()
+  if not cmd then return nil, false end
   local buf = vim.api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = "hide"
   open_right_split(buf)
 
   -- Buffer-local terminal ergonomics (overrides global `<esc><esc>` close):
-  -- - Single `<Esc>` still goes to `agy` (cancel streaming / close popups).
-  -- - Double `<Esc><Esc>` enters Normal mode (scroll/yank `agy` output).
+  -- - Single `<Esc>` still goes to the reviewer (cancel streaming / close popups).
+  -- - Double `<Esc><Esc>` enters Normal mode (scroll/yank the reviewer output).
   -- - `<C-w>h` jumps straight left to your code without needing `<C-\><C-n>`.
   vim.keymap.set("t", "<Esc><Esc>", [[<C-\><C-n>]], { buffer = buf, desc = "Agent REPL: Terminal normal mode" })
   vim.keymap.set("t", "<C-w>h", [[<C-\><C-n><C-w>h]], { buffer = buf, desc = "Agent REPL: Jump left to code" })
@@ -101,8 +105,7 @@ local function ensure_open()
     vim.cmd("Oil")
   end, { buffer = buf, desc = "Agent REPL: Redirect Oil to code pane" })
 
-  local cmd = get_cmd()
-  local job_id = vim.fn.jobstart(cmd, {
+  local ok, job_id = pcall(vim.fn.jobstart, cmd, {
     term = true,
     on_exit = function()
       vim.schedule(function()
@@ -113,14 +116,39 @@ local function ensure_open()
     end,
   })
 
-  if job_id <= 0 then
-    vim.notify("agent_repl: failed to start `" .. tostring(cmd) .. "`", vim.log.levels.ERROR)
+  if not ok or job_id <= 0 then
+    vim.api.nvim_win_close(state.win, true)
+    vim.api.nvim_buf_delete(buf, { force = true })
+    vim.notify("agent_repl: failed to start `" .. name .. "`", vim.log.levels.ERROR)
     return nil, false
   end
 
+  state.active = name
   state.buf = buf
   state.job_id = job_id
   return job_id, true
+end
+
+function M.pick()
+  vim.ui.select({ "agy", "codex" }, {
+    prompt = "Reviewer harness",
+    format_item = function(name)
+      return name .. (name == default_harness() and " (default)" or "")
+          .. (is_buf_alive() and state.active == name and " (running)" or "")
+    end,
+  }, function(name)
+    if not name then return end
+    if not is_buf_alive() or name ~= state.active then
+      if not available(name) then return end
+      if is_buf_alive() then
+        local prompt = "Close the " .. state.active .. " conversation and start " .. name .. "?"
+        if vim.fn.confirm(prompt, "&Switch\n&Cancel", 2) ~= 1 then return end
+        vim.api.nvim_buf_delete(state.buf, { force = true })
+      end
+    end
+    state.selection = name
+    if ensure_open() then vim.cmd("startinsert") end
+  end)
 end
 
 function M.toggle()
@@ -149,7 +177,7 @@ local function build_ref(start_line, end_line)
   return string.format("@%s#L%d-L%d", rel, start_line, end_line)
 end
 
-local function send_payload(payload)
+local function send_payload(payload, on_sent)
   if not payload then
     return
   end
@@ -159,8 +187,13 @@ local function send_payload(payload)
   end
 
   local function deliver()
-    if is_buf_alive() then
-      vim.fn.chansend(job_id, payload)
+    if state.job_id == job_id and is_buf_alive() then
+      local ok, bytes = pcall(vim.fn.chansend, job_id, payload)
+      if not ok or bytes ~= #payload then
+        vim.notify("Reviewer input failed", vim.log.levels.ERROR)
+        return
+      end
+      if on_sent then on_sent() end
       if is_win_open() then
         vim.api.nvim_set_current_win(state.win)
         vim.cmd("startinsert")
@@ -283,13 +316,20 @@ function M.add_comment_file()
   queue_comment(bufnr, "@" .. rel, 1)
 end
 
-function M.clear_comments()
-  for _, item in ipairs(comments) do
-    if vim.api.nvim_buf_is_valid(item.bufnr) then
-      pcall(vim.api.nvim_buf_del_extmark, item.bufnr, comment_ns, item.ext_id)
+local function clear_comments(snapshot)
+  for i = #comments, 1, -1 do
+    local item = comments[i]
+    if not snapshot or snapshot[item] == item.text then
+      table.remove(comments, i)
+      if vim.api.nvim_buf_is_valid(item.bufnr) then
+        pcall(vim.api.nvim_buf_del_extmark, item.bufnr, comment_ns, item.ext_id)
+      end
     end
   end
-  comments = {}
+end
+
+function M.clear_comments()
+  clear_comments()
 end
 
 function M.comment_count()
@@ -303,16 +343,18 @@ function M.send_comments()
   end
 
   local lines = { "Please address these review comments:" }
+  local snapshot = {}
   for idx, item in ipairs(comments) do
+    snapshot[item] = item.text
     table.insert(lines, string.format("%d. %s: %s", idx, item.ref, item.text))
   end
   local payload = table.concat(lines, "\n") .. " "
 
-  M.clear_comments()
-  send_payload(payload)
+  send_payload(payload, function() clear_comments(snapshot) end)
 end
 
 function M.setup()
+  vim.keymap.set("n", "<space>aC", M.pick, { desc = "Agent REPL: Choose reviewer" })
   vim.keymap.set("n", "<space>ac", M.toggle, { desc = "Agent REPL: Toggle right split" })
   vim.keymap.set("x", "<space>as", M.send_visual, { desc = "Agent REPL: Send visual range" })
   vim.keymap.set("n", "<space>as", M.send_line, { desc = "Agent REPL: Send current line" })
