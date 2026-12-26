@@ -127,12 +127,13 @@ def build_shell_command(harness: str, model: str, mode: str, prompt: str) -> str
 
 # ── Pluggable Multiplexer Backends ───────────────────────────────────────────
 
-def rex_find_session(rex_bin: str, label: str, cwd: Path) -> dict | None:
-    out = subprocess.check_output([rex_bin, "ls", "--json"], cwd=cwd, text=True)
-    for sess in json.loads(out)["sessions"]:
-        if sess.get("label") == label:
-            return sess
-    return None
+def session_file(worktree: Path) -> Path:
+    return harness_file(worktree).with_name("agent-worktree-rex-session")
+
+
+def rex_sessions(cwd: Path) -> list[dict]:
+    out = subprocess.check_output(["rex", "ls", "--json"], cwd=cwd, text=True)
+    return json.loads(out)["sessions"]
 
 
 def rex_build_cmd(
@@ -170,10 +171,7 @@ def rex_launch(
 ) -> dict:
     cmd = rex_build_cmd(session_name, window_label, worktree_path, shell_cmd)
     out = subprocess.check_output(cmd, cwd=str(repo_root), text=True)
-    try:
-        res = json.loads(out)
-    except json.JSONDecodeError:
-        res = {"raw": out.strip()}
+    res = json.loads(out)
     return {
         "status": "launched",
         "mux": "rex",
@@ -245,15 +243,23 @@ def main() -> int:
         for executable in (harness, args.mux, "direnv"):
             if not shutil.which(executable):
                 parser.error(f"missing executable: {executable}")
-        existing = rex_find_session("rex", session_name, repo_root)
-        if existing is not None:
-            print(json.dumps({
-                "status": "already_running",
-                "mux": args.mux,
-                "session_id": existing.get("session_id"),
-                "session_name": session_name,
-            }, indent=2))
-            return 0
+        sessions = rex_sessions(repo_root)
+        if existing_wt is not None:
+            saved = session_file(existing_wt)
+            session_id = saved.read_text().strip() if saved.exists() else None
+            for session in sessions:
+                if session_id and session["session_id"] == session_id:
+                    print(json.dumps({
+                        "status": "already_running",
+                        "mux": args.mux,
+                        "session_id": session_id,
+                        "session_name": session["label"],
+                        "worktree_path": str(existing_wt),
+                    }, indent=2))
+                    return 0
+        if any(s["label"] == session_name for s in sessions):
+            parser.error(f"Rex session label {session_name!r} is in use by an unverified session. "
+                         "Inspect it before choosing another name.")
 
     model = DEFAULT_MODEL if harness == "agy" else ""
     if args.model is not None:
@@ -300,6 +306,7 @@ def main() -> int:
         subprocess.check_call(git_wt_cmd, cwd=str(repo_root), stdout=sys.stderr)
 
     result = launch_mux(session_name, window_label, worktree_path, shell_cmd, repo_root)
+    session_file(worktree_path).write_text(result["mux_result"]["session_id"] + "\n")
     harness_file(worktree_path).write_text(harness + "\n")
     result.update({
         "branch": args.branch,

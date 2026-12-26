@@ -62,6 +62,45 @@ class LauncherTest(unittest.TestCase):
         self.check_plan("agy", ["agy", "--model", "custom", AGY[-1]],
                         "--model", "custom", "--no-bolt")
 
+    def test_literal_codex_prompt(self):
+        context = "--help; echo $HOME 'quoted'"
+        self.check_plan("codex", ["codex", "--", context],
+                        "--harness", "codex", "--context", context)
+
+    def test_remembered_worker_and_existing_session(self):
+        # Real Git worktree via the launcher, disposable stand-ins for terminal tools.
+        for name in ("direnv", "agy", "codex"):
+            (self.root / name).symlink_to("/bin/true")
+        rex = self.root / "rex"
+        rex.write_text("""#!/bin/sh
+case "$1" in
+ ls) echo '{"sessions":[]}' ;;
+ new) echo '{"session_id":"fixture"}' ;;
+ *) exit 1 ;;
+esac
+""")
+        rex.chmod(0o755)
+        launch = self.launch("--harness", "codex")
+        self.assertEqual(launch.returncode, 0, launch.stderr)
+        result = json.loads(launch.stdout)
+        self.assertEqual(result["status"], "launched")
+        self.check_plan("codex", ["codex", "resume", "--last"], "--resume")
+        self.check_plan("agy", ["agy", "-c", *AGY[1:]], "--resume", "--harness", "agy")
+        existing = {"sessions": [{"label": result["session_name"], "session_id": "fixture"}]}
+        rex.write_text("#!/bin/sh\necho '" + json.dumps(existing) + "'\n")
+        again = self.launch("--resume")
+        self.assertEqual(json.loads(again.stdout)["status"], "already_running")
+
+        renamed = self.launch("--name", "another-session")
+        self.assertEqual(json.loads(renamed.stdout)["status"], "already_running")
+        unrelated = subprocess.run(
+            [sys.executable, SCRIPT, "--branch", "fix/sample"],
+            cwd=self.root, env=self.env, capture_output=True, text=True,
+        )
+        self.assertNotEqual(unrelated.returncode, 0)
+        self.assertIn("session label", unrelated.stderr)
+        self.assertNotIn(b"refs/heads/fix/sample", self.git("show-ref"))
+
     def test_precedence(self):
         self.env["AGENT_WORKTREE_HARNESS"] = "codex"
         self.check_plan("codex", ["codex"])
