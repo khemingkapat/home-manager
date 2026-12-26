@@ -36,8 +36,20 @@ Execute each row and its steps in order. Return findings to the original author,
 
 ## Integration decisions after independent review
 
-- Use Codex's user discovery path `~/.agents/skills/`. Leave `~/.codex/skills/.system/` alone. Pilot a shared directory of validated links refreshed at session startup from permanent and experimental inventories. Check both directory names and declared skill names on every refresh. Reject conflicts and keep the last valid view. Test additions and removals in a new session without a rebuild. Preserve the existing agy reviewer agent and settings unchanged.
+- Use Codex's user discovery path `~/.agents/skills/`. Leave `~/.codex/skills/.system/` alone. Pilot a shared directory of validated links refreshed at session startup from permanent and experimental inventories. Check both directory names and declared skill names on every refresh. Reject conflicts and keep the last valid view. Test additions and removals in a new session without a rebuild. Compose the AGY reviewer from its adapter metadata and the shared role. Keep its settings and default model unchanged.
 - Every Bolt must save the approved spec, gate evidence and decisions in the worktree before advancing. Where tracked unit docs are absent, use `.aidlc/units/<unit>/` for local records. Private UI artifacts may mirror them. Test both layouts. Legacy runs without portable evidence must stop for explicit import and review.
 - Require a separate worker with an explicit task packet and no inherited conversation for independent roles. Pilot Codex delegation with history inheritance disabled. Verify isolation with a harmless planning-only marker and inspect the supplied packet. Feature flags alone do not prove isolation.
 - Before WP06 implementation, agree on an approval channel outside the worker's control and demonstrate it with a fixture. Unrestricted agents sharing a Unix account can write local receipts. Treat those as workflow records only. If no trusted approval channel is available, pause the transition and report the limitation.
 - Antigravity hooks can allow calls on timeout or invalid output. Return a valid denial on handled errors. Test shell writes, hook outages and patch operations independently. Report which writes can proceed. Gate D must reject invalid evidence even when prevention fails. A local manifest cannot protect against an unrestricted writer replacing both tests and evidence.
+
+## Neovim reviewer
+
+`<Space>ac` ──▶ existing terminal or `nvim-reviewer` ──▶ AGY or Codex with `agents/roles/nvim-reviewer/ROLE.md`.
+
+- Set the permanent default in `modules/common/agent-tools.nix` with `home.sessionVariables.NVIM_REVIEWER`. Rebuild Home Manager after changing the default, role or adapters. Start a new login session to refresh inherited variables.
+- Run `NVIM_REVIEWER=codex nvim` for one editor instance. The fallback is `agy`. An existing `vim.g.agent_repl_cmd` bypasses managed launch settings until you pick a harness.
+- Use `<Space>aC` to select a reviewer for this instance. Switching ends the old conversation after confirmation. Queued comments remain in Neovim. Missing commands produce an error without switching.
+- Use `<Space>as` for a line or selection and `<Space>aS` for queued comments. Check the input before submitting. A successful terminal write clears submitted comments even if the CLI is still starting.
+- Codex starts with a read-only sandbox and on-request approvals. Review any escalation separately. Both reviewers must wait for confirmation before sending a handoff.
+
+Run `nvim --clean --headless -l tests/nvim/reviewer.lua` and `python3 tests/nvim/launcher.py "$(command -v nvim-reviewer)"` from the repository root after activation.
