@@ -6,13 +6,16 @@ let
   refresh = pkgs.writeShellScriptBin "agent-skills-refresh" ''
     set -eu
     exec ${python}/bin/python3 ${../../agents/tools/skill-registry.py} \
-      ${lib.escapeShellArg root} ${lib.escapeShellArg output}
+      ${lib.escapeShellArg root} ${lib.escapeShellArg output} "$@"
   '';
 in
 {
   home.packages = [ refresh ];
   home.file.".agents/skills".source = config.lib.file.mkOutOfStoreSymlink output;
-  home.activation.refreshAgentSkills = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+  home.activation.validateAgentSkills = lib.hm.dag.entryBefore [ "writeBoundary" ] ''
+    ${refresh}/bin/agent-skills-refresh --check
+  '';
+  home.activation.refreshAgentSkills = lib.hm.dag.entryBetween [ "linkGeneration" ] [ "writeBoundary" ] ''
     run ${refresh}/bin/agent-skills-refresh
   '';
 

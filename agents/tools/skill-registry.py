@@ -48,7 +48,7 @@ def read_generation(directory):
     return links
 
 
-def publish(output, links):
+def publish(output, links, *, check=False):
     prefix = f".{output.name}.generation-"
     old = None
     if os.path.lexists(output):
@@ -59,6 +59,9 @@ def publish(output, links):
         old = output.parent / target.parent
         if read_generation(old) == links:
             return
+
+    if check:
+        return
 
     generation = Path(tempfile.mkdtemp(prefix=prefix, dir=output.parent))
     view = generation / "links"
@@ -84,8 +87,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--check", action="store_true", help="validate without publishing")
     args = parser.parse_args()
     output = args.output.absolute()
+    if args.check:
+        publish(output, inventory(args.root.resolve()), check=True)
+        return
     output.parent.mkdir(parents=True, exist_ok=True)
     # Serialize concurrent session starts without creating a persistent lock file.
     lock = os.open(output.parent, os.O_DIRECTORY)

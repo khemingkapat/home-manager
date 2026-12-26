@@ -79,10 +79,19 @@ class RegistryTest(unittest.TestCase):
         self.refresh(reject=True)
         self.assertEqual(extra.read_text(), "keep")
 
+    def test_activation_preflight(self):
+        output = self.root / "absent" / "current"
+        command = [sys.executable, SCRIPT, self.root, output, "--check"]
+        subprocess.run(command, check=True)
+        self.assertFalse(output.parent.exists())
+        self.skill("experimental/trial", "base")
+        result = subprocess.run(command, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("collision", result.stderr)
+        self.assertFalse(output.parent.exists())
+
     def test_repository_inventory(self):
-        root = REPO / "antigravity"
-        if not (root / "skills").is_dir():
-            root = REPO / "agents"
+        root = REPO / "agents"
         self.refresh(root=root)
         expected = {
             p.parent.resolve()
