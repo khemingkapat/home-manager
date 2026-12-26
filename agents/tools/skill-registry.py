@@ -10,9 +10,9 @@ import tempfile
 import yaml
 
 
-def inventory(root):
+def inventory(root, reserved=()):
     links = {}
-    names = {}
+    names = {name.casefold(): f"plugin skill {name}" for name in reserved}
     for collection in (root / "skills", root / "experimental"):
         if collection.name == "experimental" and not os.path.lexists(collection):
             continue
@@ -88,17 +88,18 @@ def main():
     parser.add_argument("root", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--check", action="store_true", help="validate without publishing")
+    parser.add_argument("--reserve", action="append", default=[])
     args = parser.parse_args()
     output = args.output.absolute()
     if args.check:
-        publish(output, inventory(args.root.resolve()), check=True)
+        publish(output, inventory(args.root.resolve(), args.reserve), check=True)
         return
     output.parent.mkdir(parents=True, exist_ok=True)
     # Serialize concurrent session starts without creating a persistent lock file.
     lock = os.open(output.parent, os.O_DIRECTORY)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        publish(output, inventory(args.root.resolve()))
+        publish(output, inventory(args.root.resolve(), args.reserve))
     finally:
         os.close(lock)
 

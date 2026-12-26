@@ -79,6 +79,14 @@ class RegistryTest(unittest.TestCase):
         self.refresh(reject=True)
         self.assertEqual(extra.read_text(), "keep")
 
+    def test_reserved_plugin_name(self):
+        self.skill("experimental/other", "bolt")
+        result = subprocess.run([sys.executable, SCRIPT, self.root, self.output, "--reserve", "bolt"],
+                                capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("collision", result.stderr)
+        self.assertFalse(self.output.exists())
+
     def test_activation_preflight(self):
         output = self.root / "absent" / "current"
         command = [sys.executable, SCRIPT, self.root, output, "--check"]

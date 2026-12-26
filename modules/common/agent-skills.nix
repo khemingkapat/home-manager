@@ -2,11 +2,14 @@
 let
   root = "${config.home.homeDirectory}/.config/home-manager/agents";
   output = "${config.home.homeDirectory}/.local/state/agent-skills/current";
+  reserved = lib.optionals config.agents.aidlc.enable
+    (builtins.attrNames (builtins.readDir ../../agents/plugins/aidlc/skills));
   python = pkgs.python3.withPackages (p: [ p.pyyaml ]);
   refresh = pkgs.writeShellScriptBin "agent-skills-refresh" ''
     set -eu
     exec ${python}/bin/python3 ${../../agents/tools/skill-registry.py} \
-      ${lib.escapeShellArg root} ${lib.escapeShellArg output} "$@"
+      ${lib.escapeShellArg root} ${lib.escapeShellArg output} \
+      ${lib.concatMapStringsSep " " (name: "--reserve " + lib.escapeShellArg name) reserved} "$@"
   '';
 in
 {
