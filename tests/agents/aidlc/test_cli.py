@@ -1,6 +1,5 @@
 """Exercise the public CLI in real disposable repositories."""
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -59,6 +58,18 @@ class Workflow(unittest.TestCase):
         self.cli("gap", "--evidence", "reviewed")
         self.cli("spec", "--allow", "../escape", fail="path")
         self.cli("spec", "--allow", "src/main.py", fail="spec")
+
+    def test_stale_spec_review(self):
+        self.plan()
+        self.git("commit", "--no-gpg-sign", "-qm", "new head", "--allow-empty")
+        self.cli("check", fail="revision")
+
+    def test_existing_spec(self):
+        spec = self.root / "docs/aidlc/units/demo.md"
+        spec.parent.mkdir(parents=True)
+        spec.write_text("Archived spec")
+        self.cli("start", "demo", fail="existing spec")
+        self.assertEqual(spec.read_text(), "Archived spec")
 
     def test_legacy(self):
         directory = self.root / ".aidlc"
