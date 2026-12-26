@@ -1,0 +1,27 @@
+---
+name: bolt
+description: Coordinate a full sequential AI-DLC unit with independent audits, locked tests, explicit evidence and supervised closure. Use only for a requested Bolt.
+---
+
+# Run one Bolt
+
+The coordinator owns the CLI. Standalone skills never advance it. Start with `aidlc status` in the intended worktree. Read project instructions and any existing project context, unit index, working agreement and decisions. If active, recover the recorded unit, branch, mode, revision, evidence and next step. Stop on conflicts or legacy-only state. Never invent approvals from prior conversation summaries.
+
+For new work resolve the approved branch and scope. Use the managed worktree launcher for isolation. Follow repo branching rules. Run `aidlc start UNIT` (strict by default). Use `--mode milestone` or `--mode autonomous` only with explicit authority. Never change mode to bypass a paused gate.
+
+## Context boundaries
+
+Keep planning and coordination together. Execute stages sequentially. Start each independent role with a fresh context and a narrow packet containing worktree, baseline, unit, approved inputs, role, allowed actions and expected receipts. With Codex use a fresh agent without inherited history. With Antigravity delegate to an independent worker with only the packet. If isolation is unavailable, stop. Never self-audit. Send findings back to the author, then repeat independent review. Stop after three unsuccessful attempts or whenever scope or locked tests must change.
+
+## Execution
+
+Run the command matching the current phase only after the work succeeds. Use concise, non-secret evidence with worker identity, command, exit status and observed outcome. Keep durable receipts in the worktree. Do not rely on private UI artifacts. A recorded statement is not proof that a command ran.
+
+1. Use analyze-gap with existing planning context. Record `aidlc gap --evidence "…"`. Use design-spec to write the file named by status. Include happy, negative and integration cases. Run `aidlc spec --allow PATH …` with exact root-relative filenames including tests and intended docs.
+2. Send the draft and project constraints to a fresh audit-spec reviewer without planning chat. Resolve findings. Record `aidlc audit-spec --evidence "…"`. Present the revision and scope for A+B.
+3. After A+B, give a fresh test engineer the approved requirements, public interfaces and test conventions. Run tests and show expected failure for the intended reason. Record `aidlc tests --test PATH … --evidence "…"`. Have a different reviewer run audit-tests. On acceptance run `aidlc audit-tests --evidence "…"` to lock the exact tested files. Present negative proof and lock list at C.
+4. After C, give a fresh implementer the approved specification, interfaces and locked commands. Record implementation with `aidlc implement --evidence "…"`. Rerun the previously failing tests. Record `aidlc green --evidence "…"`. Fix production code only.
+5. Run `aidlc check`. A fresh verifier must execute verify and independently inspect all acceptance criteria, changed files, build and test results. Record `aidlc verify --evidence "…"` only for passing results. Present the before/after summary, scope, integrity and empirical receipts at D.
+6. After D, close with `aidlc close --evidence "…"`. Update the project Bolt Log, unit index and decisions where applicable. Preserve separate unsigned local commits for approved tracked spec, locked tests, implementation and closure. Push, PR and merge require separate human confirmation.
+
+At each gate, consult status and wait for the configured decision channel. If the channel is unavailable, pause. Never edit state, manifests or receipts to simulate a transition.
