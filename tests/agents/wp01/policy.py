@@ -19,7 +19,7 @@ def require(condition, message):
 
 legacy = "antigravity/AGENTS.md"
 original = baseline(legacy)
-require(Path(legacy).read_bytes() == original, "Antigravity compatibility file changed")
+require(not Path(legacy).exists(), "Retired global instructions reappeared")
 local = Path("AGENTS.md").read_bytes()
 before = baseline("AGENTS.md")
 reference = b"~/.gemini/config/AGENTS.md"
