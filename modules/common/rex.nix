@@ -47,6 +47,19 @@ let
       '
     }
 
+    load_display_env() {
+      if [[ -z "''${WAYLAND_DISPLAY:-}" || -z "''${DISPLAY:-}" || -z "''${XDG_SESSION_TYPE:-}" ]] && command -v systemctl >/dev/null 2>&1; then
+        local line
+        while IFS= read -r line; do
+          case "$line" in
+            WAYLAND_DISPLAY=*|DISPLAY=*|XDG_SESSION_TYPE=*|XAUTHORITY=*)
+              export "$line"
+              ;;
+          esac
+        done < <(systemctl --user show-environment 2>/dev/null || true)
+      fi
+    }
+
     select_target() {
       local target_sid="$1"
       local target_wid="$2"
@@ -55,6 +68,7 @@ let
       host_uri="$(resolve_host_uri)"
 
       if [[ -x "$REX_RUNE" && -n "$host_uri" ]]; then
+        load_display_env
         local url="rex://session?host=''${host_uri}&session=''${target_sid}"
         [[ -n "$target_wid" ]] && url="''${url}&tab=''${target_wid}"
         "$REX_RUNE" "$url" >/dev/null 2>&1 && return 0
