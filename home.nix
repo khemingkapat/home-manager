@@ -36,6 +36,7 @@ in
     pkgs.jless
     pkgs.xclip
     pkgs.uv
+    pkgs.codex
 
     # ── LSPs & formatters (always) ───────────────────────────────────
     pkgs.lua-language-server
