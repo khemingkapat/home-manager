@@ -1,3 +1,3 @@
 ## Codex workflow
 - For non-trivial engineering work, use the AI-DLC skills `$analyze-gap`, `$design-spec`, `$audit-spec`, `$audit-tests`, and `$verify` as standalone steps, or `$bolt` for a full gated unit lifecycle.
-- Until the Codex AI-DLC adapter is installed, use the existing plugin in the original harness for full gated runs. If a skill is unavailable, report that limitation and never claim its gates were enforced.
+- Use interactive question cards for human decisions. Offer approval, revision, details and pause. If cards are unavailable, ask in chat and wait. Before relying on hooks verify their trust and active status. Always run the CLI integrity checks.

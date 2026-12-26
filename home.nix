@@ -19,6 +19,7 @@ in
   home.homeDirectory = "/home/khemi";
   nixpkgs.config.allowUnfree = true;
   home.stateVersion = "26.05";
+  agents.aidlc.enable = true;
 
   fonts.fontconfig.enable = true;
 
