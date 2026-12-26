@@ -51,7 +51,7 @@ Present the blueprint cleanly in chat (or as a User-Facing Artifact for large 5+
 ```markdown
 ## 🧩 Component Decomposition: [System / Paper / Feature Name]
 
-**Source:** [Paper review path / RFC / Prompt]  
+**Source:** [Paper review path / RFC / Prompt]<br>
 **Total Units:** [N] ([X] pure leaves, [Y] stateful/adapters, [Z] integrator)
 
 ### 1. End-to-End Data Flow
