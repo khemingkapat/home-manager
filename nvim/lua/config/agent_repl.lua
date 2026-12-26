@@ -177,7 +177,7 @@ local function build_ref(start_line, end_line)
   return string.format("@%s#L%d-L%d", rel, start_line, end_line)
 end
 
-local function send_payload(payload, on_sent)
+local function send_payload(payload, on_sent, still_pending)
   if not payload then
     return
   end
@@ -187,6 +187,7 @@ local function send_payload(payload, on_sent)
   end
 
   local function deliver()
+    if still_pending and not still_pending() then return end
     if state.job_id == job_id and is_buf_alive() then
       local ok, bytes = pcall(vim.fn.chansend, job_id, payload)
       if not ok or bytes ~= #payload then
@@ -350,7 +351,13 @@ function M.send_comments()
   end
   local payload = table.concat(lines, "\n") .. " "
 
-  send_payload(payload, function() clear_comments(snapshot) end)
+  -- A second send or an explicit clear may have consumed this batch during startup.
+  send_payload(payload, function() clear_comments(snapshot) end, function()
+    for _, item in ipairs(comments) do
+      if snapshot[item] then return true end
+    end
+    return false
+  end)
 end
 
 function M.setup()

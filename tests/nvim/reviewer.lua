@@ -81,3 +81,15 @@ vim.fn.chansend = function(id, payload)
 end
 fresh.send_comments()
 assert(fresh.comment_count() == 0)
+local repeated = dofile("nvim/lua/config/agent_repl.lua")
+vim.api.nvim_set_current_win(code)
+repeated.add_comment_file()
+local writes = 0
+vim.fn.chansend = function(_, payload)
+  writes = writes + 1
+  return #payload
+end
+repeated.send_comments()
+repeated.send_comments()
+pending[#pending]()
+assert(writes == 1 and repeated.comment_count() == 0)
