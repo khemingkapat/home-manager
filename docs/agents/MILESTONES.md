@@ -34,3 +34,25 @@ Record command, revision, exit status, expected failure and observed outcome. Te
 The independent Antigravity review identified three prerequisites. WP02 must prove runtime collision handling. WP06 must demonstrate the approval boundary before implementing transitions and preserve portable evidence in projects without tracked unit docs. WP07 and WP08 must demonstrate isolated delegation and actual hook failure behavior before WP09. See the [integration decisions](ARCHITECTURE.md).
 
 WP01 preserves the existing Neovim reviewer files and registration. WP09 checks them after activation. Porting that agent is outside the first migration.
+
+## Supervision for this migration
+
+The user authorized milestone supervision. Workers may review intermediate evidence and proceed within approved scope. Record delegated checks as automated or agent decisions. Never manufacture human approval records. Independent reviews and sequential stages remain required. Pause on material scope changes, risks to existing data, unresolved findings or three unsuccessful attempts. Remote actions remain separately authorized.
+
+| Human checkpoint | Units | Acceptance demonstration |
+| --- | --- | --- |
+| M1 Shared environment | WP01–04 | Compare working rules, skill discovery and executable tools in both harnesses. |
+| M2 Orchestration | WP05 | Demonstrate default and overridden workers and a verified Rex handoff. |
+| M3 AI-DLC | WP06–09 | Complete representative Bolts and resume one across harnesses. |
+
+For the migration, defer WP06 execution until M2 acceptance even though its technical dependencies allow earlier work.
+
+## Supervision modes in the future CLI
+
+WP06 owns the mode and transition policy. WP07 describes role behavior. WP08 maps authorized decisions to harness events. WP09 tests the same unit under all three modes. Keep strict as the default. Record the chosen mode, scope, evidence and actual decision maker at each transition. Reject silent changes of mode on resume.
+
+- **Strict** requires human approval at A+B, C and D.
+- **Milestone** delegates intermediate checks within a human-approved package group and waits at its acceptance boundary.
+- **Autonomous** delegates routine checks within explicit scope, escalates exceptions and waits for final human acceptance.
+
+No mode grants additional tool permissions, relaxes test integrity, substitutes self-review for independent review or authorizes a push, PR or merge.
