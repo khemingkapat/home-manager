@@ -90,12 +90,8 @@ EOF
           | ($rec.effective_app // $rec.app // "") as $app
           | ($rec.state // "unknown") as $state
           | ($rec.title // "") as $title
-          | (if $app != "" then $app else $fg end) as $agent
-          | select($agent != "")
-          | select(
-              ($app != "") or
-              ((["zsh", "bash", "sh", "fish", "nu", "nvim", "vim", "less", "man", "top", "btop", "htop"] | index($fg)) == null)
-            )
+          | select($fg == "agy" or $fg == "antigravity" or $fg == "codex")
+          | (if $fg == "agy" and $app == "antigravity" then $app else $fg end) as $agent
           | {block_id: $block_id, label: $label, agent: $agent, status: $state, title: $title, cwd: $cwd}
         '
       )"
