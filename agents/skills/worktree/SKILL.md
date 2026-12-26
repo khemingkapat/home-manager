@@ -1,65 +1,34 @@
 ---
 name: worktree
 description: >-
-  Portable local workflow for provisioning isolated Git worktrees under
-  ~/.worktrees/<repo>/<unit> and launching agy (optionally straight into /bolt)
-  in the active terminal multiplexer (default: Rex) with direnv loaded.
-  Completely GitHub-issue-agnostic — works with branches from start-issue or
-  ad-hoc tasks.
+  Create or resume isolated Git worktrees in Rex with direnv. Use when
+  launching parallel workers, choosing agy or Codex for a branch, or
+  reopening a managed session. GitHub issues are optional.
 ---
 
-# Portable Worktree Workflow (`/worktree`)
+# Managed worktrees
 
-Use this skill to provision isolated Git worktrees and launch `agy` inside a dedicated multiplexer session (currently **Rex**, pluggable via `--mux`) across any repository.
+Keep the coordinator on the primary checkout. Use one worktree and one Rex session per branch. Leave issue selection and assignment to the project's triage workflow.
 
-> **Scope & Boundary:**
-> - **Portable Orchestrator Skill:** Implements the managed-worktree workflow referenced by `~/.config/home-manager/agents/AGENTS.md` Section 4. Lives in `~/.config/home-manager/agents/skills/` (personal only — never commit personal mux scripts into shared team repositories).
-> - **Separation of concerns:** GitHub issue triage, dependency ranking, and `@me` assignment belong to the repo's `start-issue` skill. This skill is **issue-agnostic** — it takes whatever branch(es) or free-form task description you want to work on, creates/reuses `~/.worktrees/<repo>/<unit>`, loads `direnv`, and launches `agy` in its own session.
+## 1. Resolve the worker
 
-## Core Pattern: Primary Checkout Stays on `main`
+Use the approved branch, goal and launch mode. Ask only for missing decisions. An explicit `--harness` wins. New workers default to the Home Manager setting `agents.defaultHarness` (agy), independently of the coordinator. Resume uses the previous worker when recorded.
 
-- Keep the primary repo checkout permanently clean on `main` as the **Coordinator Hub** (triage, PR review, resource lock status, syncing `main`, and cleanup).
-- Every feature, fix, experiment, or ad-hoc task runs in its own isolated git worktree + multiplexer session (**1 worktree = 1 Rex session**).
+- **agy** retains the existing Gemini default, permission bypass and automatic `/bolt` prompt. Use only for trusted projects. Use `--no-bolt` for an empty interactive session.
+- **Codex** uses its own model and permission settings. It starts plain unless given task context. Full Bolt support awaits the Codex adapter. Never treat a plain launch as a gated run.
+- Use `--model` only for a model supported by the selected harness. Review the target checkout and its direnv configuration before launch. The launcher authorizes its environment.
 
-## 1. Confirm Target(s) & Launch Mode via `ask_question`
-
-Before spawning worktrees:
-1. Identify what the user wants to work on:
-   - **From `start-issue` / existing branches:** List the claimed/candidate branches (and issue numbers if known) and use **`ask_question` (`is_multi_select: true`)** so the user can pick **one or more** targets to spawn in parallel.
-   - **Ad-hoc task (no GitHub issue):** Infer a clean conventional branch name (`feat/<topic>`, `fix/<topic>`, `exp/<topic>`) and concise task `--context` from the user's description.
-2. Confirm launch mode via **`ask_question`** (unless the user already specified it):
-   - `(Recommended) Start with /bolt <unit>` (`agy --model gemini-4-hydrogen-medium --dangerously-skip-permissions -i "/bolt <unit> ..."`)
-   - `Plain agy (no /bolt)` (`--no-bolt`)
-   - `Resume existing session` (`--resume`, runs `agy -c --model gemini-4-hydrogen-medium --dangerously-skip-permissions`)
-
-## 2. Spawn Worktree(s) & Launch `agy`
-
-Run the launcher script for each selected target. It creates/reuses `~/.worktrees/<repo>/<unit>` (creating the git branch from `origin/main` or `HEAD` if needed), trusts/loads `direnv`, and launches `agy` with `--model gemini-4-hydrogen-medium` (overrideable via `--model <id>`) in a dedicated session via the active multiplexer backend (default: `--mux rex`):
+## 2. Launch from the project root
 
 ```bash
-# Ad-hoc task (no GitHub issue) -> creates branch + worktree + launches /bolt
-python3 ~/.config/home-manager/agents/skills/worktree/scripts/spawn-worktree.py \
-  --branch <branch-name> --context "<short goal description>"
-
-# Issue-backed branch (e.g., right after `start-issue`) -> fetches title + launches /bolt
-python3 ~/.config/home-manager/agents/skills/worktree/scripts/spawn-worktree.py \
-  --branch <branch-name> --issue <number>
-
-# Quick ad-hoc worktree without /bolt:
-python3 ~/.config/home-manager/agents/skills/worktree/scripts/spawn-worktree.py \
-  --branch <branch-name> --no-bolt
-
-# Resume an existing worktree conversation (`agy -c --dangerously-skip-permissions`):
-python3 ~/.config/home-manager/agents/skills/worktree/scripts/spawn-worktree.py \
-  --branch <branch-name> --resume
+agent-worktree --branch feat/search --context "Implement search" --dry-run
+agent-worktree --branch feat/search --context "Implement search"
+agent-worktree --branch fix/header --harness codex
+agent-worktree --branch feat/login --issue 42
+agent-worktree --branch fix/header --resume
 ```
 
-*(Note: `~/.config/direnv/direnv.toml` whitelists `/home/khemi/.worktrees`, and the script also runs `direnv allow . && exec direnv exec .` as a safety net.)*
-
-- Inspect all live sessions across repos anytime (Rex backend):
-  ```bash
-  rex ls
-  ```
+Inspect the returned path and Rex session. Check `rex ls --json` and the terminal before reporting readiness. If the session is already running, use the existing worker. Never close it to change harness without approval. Resume reopens the latest conversation for the selected harness and directory. Pass planning decisions explicitly when changing harnesses.
 
 ## 3. Respect Shared Resource Locks Across Worktrees
 
