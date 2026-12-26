@@ -1,4 +1,4 @@
-{ config, lib, agentInstructions, ... }:
+{ config, agentInstructions, ... }:
 let
   hmPath = "${config.home.homeDirectory}/.config/home-manager";
 in
@@ -11,7 +11,5 @@ in
       config.lib.file.mkOutOfStoreSymlink "${hmPath}/antigravity/agents";
     ".gemini/config/skills".source =
       config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.local/state/agent-skills/current";
-    ".gemini/config/plugins/aidlc".source = lib.mkDefault
-      (config.lib.file.mkOutOfStoreSymlink "${hmPath}/antigravity/plugins/aidlc");
   };
 }

@@ -22,7 +22,7 @@ let
   });
   plugin = pkgs.runCommand "aidlc-plugin" { } ''
     mkdir -p "$out"
-    cp ${../../antigravity/plugins/aidlc/plugin.json} "$out/plugin.json"
+    cp ${../../agents/adapters/antigravity/plugin.json} "$out/plugin.json"
     cp ${agyHooks} "$out/hooks.json"
     cp -r ${src}/skills "$out/skills"
   '';
