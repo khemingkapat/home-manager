@@ -1,34 +1,42 @@
 ---
 name: worktree
 description: >-
-  Create or resume isolated Git worktrees in Rex with direnv. Use when
-  launching parallel workers, choosing agy or Codex for a branch, or
-  reopening a managed session. GitHub issues are optional.
+  Delegate a unit to a live agy or Codex worker in Rex. Use for /worktree,
+  creating or resuming a managed worktree, or moving a discussion or
+  approved implementation into a separate session.
 ---
 
 # Managed worktrees
 
-Keep the coordinator on the primary checkout. Use one worktree and one Rex session per branch. Leave issue selection and assignment to the project's triage workflow.
+Stay in the original conversation on the primary checkout. The worker owns the unit. Never implement through its directory or substitute an in-process agent when handoff fails.
 
-## 1. Resolve the worker
+## 1. Carry the discussion forward
 
-Use the approved branch, goal and launch mode. Ask only for missing decisions. An explicit `--harness` wins. New workers default to the Home Manager setting `agents.defaultHarness` (agy), independently of the coordinator. Resume uses the previous worker when recorded.
+Use the agreed branch and one Rex session per worktree. Ask only for missing decisions. Review the checkout and direnv configuration before launch. The launcher authorizes the environment and agy bypasses permission prompts.
 
-- **agy** retains the existing Gemini default, permission bypass and automatic `/bolt` prompt. Use only for trusted projects. Use `--no-bolt` for an empty interactive session.
-- **Codex** uses its own model and permission settings. It starts plain unless given task context. Full Bolt support awaits the Codex adapter. Never treat a plain launch as a gated run.
-- Use `--model` only for a model supported by the selected harness. Review the target checkout and its direnv configuration before launch. The launcher authorizes its environment.
+Write a short, single-line summary in your own words. Include the unit, source branch and SHA, target branch, goal, decisions and reasons, open questions, relevant paths, constraints, verification so far and next action. Omit secrets and private links. Ask the worker to acknowledge the unit and scope in its own words first.
 
-## 2. Launch from the project root
+- **Discussion by default.** Ask the worker to continue with the next open question and wait for approval before edits.
+- **Approved implementation.** Include the exact approved boundaries, acceptance checks and remaining gates. Ask the worker to implement, test, commit locally and report results. Keep push, PR and deployment outside the handoff unless authorized.
+- **Idle by explicit request only.** Use `--no-bolt` without context and report idle.
+
+## 2. Launch and verify uptake
+
+From the project root, preview then launch with the same arguments. Use the agreed base for a new branch. For an existing branch, verify its current HEAD separately because `--base` only applies at creation.
 
 ```bash
-agent-worktree --branch feat/search --context "Implement search" --dry-run
-agent-worktree --branch feat/search --context "Implement search"
-agent-worktree --branch fix/header --harness codex
-agent-worktree --branch feat/login --issue 42
-agent-worktree --branch fix/header --resume
+source_sha=$(git rev-parse HEAD)
+summary="Discuss search on feat/search from $(git branch --show-current) at $source_sha. We chose local indexing for offline use. Restate your scope, then ask about refresh timing. No edits."
+agent-worktree --branch feat/search --base "$source_sha" --no-bolt --context "$summary" --dry-run
+agent-worktree --branch feat/search --base "$source_sha" --no-bolt --context "$summary"
 ```
 
-Inspect the returned path and Rex session. Check `rex ls --json` and the terminal before reporting readiness. If the session is already running, use the existing worker. Never close it to change harness without approval. Resume reopens the latest conversation for the selected harness and directory. Pass planning decisions explicitly when changing harnesses.
+Pass explicit choices with `--harness agy` or `--harness codex`. Otherwise use the configured default or the sole available harness. Report any fallback. Use harness-specific models only with an explicit harness. Reserve agy's automatic `/bolt` for a requested Bolt. Add `--resume` to reopen the last conversation with its recorded harness. Switching harnesses requires a fresh conversation with the summary.
+
+1. Read the actual launch result. Match `session_id` (under `mux_result` for a fresh launch) against `rex ls --json`. Check `rex block ls -s "$session_id" --json`, `rex block call -b "$block" process`, `rex block call -b "$block" program_status` and `rex capture -b "$block" --trim`. Use the foreground process as evidence of liveness because status records can be stale. Confirm one live matching harness in the expected worktree and branch. Use explicit IDs throughout. Never switch the coordinator's focus.
+2. Follow `handoff`. For `startup`, the initial prompt already contains the summary. For `send_required` on resume or live reuse, verify the worker is idle at its input prompt and the unit hasn't already been submitted. Send once with `printf '%s' "$summary" | rex send -b "$block" && rex send-key -b "$block" enter`. For `none`, report verified idle readiness only if requested and stop. Flag any missing summary.
+3. Compare subsequent captures with the initial screen. Allow up to 60 seconds total for readiness and uptake. Require a fresh worker-authored restatement, relevant follow-up question or visible action specific to the unit and authorized scope. Prompt echo, a spinner and a successful send are insufficient. Report the session, block, harness, path, branch and evidence, then return control to the main chat.
+4. On ambiguity, mismatch, worker busy on another task, login or trust prompt, failed delivery or timeout, report the blocker and whether delivery was attempted. Leave the session intact. Never blindly resend, replace the worker or take over.
 
 ## 3. Respect Shared Resource Locks Across Worktrees
 

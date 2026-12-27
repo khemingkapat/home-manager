@@ -24,6 +24,7 @@
 ## 4. Parallelism & Modular Orchestration
 - **Active orchestrator adapter:** **Rex (`rex`)** via `/worktree` *(swap this line + backend adapter in `/worktree` when changing multiplexers, e.g., `tmux`, `zellij`, or `orca`)*.
 - **Managed sessions only:** Never run raw `git worktree add` for parallel agents—always spawn isolated sessions through `/worktree` so they stay visible and manageable (**1 worktree = 1 Rex session**).
+- **Delegate the unit through `/worktree`.** Keep the main conversation available. Pass decisions, open questions and the approved scope to the live Rex worker and verify uptake. Continue discussion by default. Implementation requires approval and belongs to the worker. Report blockers without taking over its checkout.
 - **Direct sibling & cross-repo handoffs:** Use `mux-handoff` for same-session sibling handoffs, or `rex` (`rex ls`, `rex send`) for cross-repo handoffs (with exact paths, commit SHAs, job IDs, and next action). Confirm with the user before triggering edits or remote jobs in another repo.
 - **Keep main context & branches clean:** Fan out bulk read/audit sweeps to in-session subagents; parallel worktree workers commit locally on their branch and stop (no autonomous push/merge).
 
