@@ -117,7 +117,7 @@ def build_shell_command(harness: str, model: str, mode: str, prompt: str) -> str
         worker.extend(["--model", model])
     if harness == "agy":
         worker.append("--dangerously-skip-permissions")
-        if mode == "bolt":
+        if mode in ("bolt", "prompt"):
             worker.extend(["-i", prompt])
     elif mode == "prompt":
         worker.extend(["--", prompt])
@@ -202,7 +202,7 @@ def main() -> int:
     parser.add_argument("--harness", choices=("agy", "codex"), help="Override the remembered or configured worker")
     parser.add_argument("--model", help=f"Worker model (agy defaults to {DEFAULT_MODEL}, Codex uses its own default)")
     parser.add_argument("--resume", action="store_true", help="Resume the last conversation in this worktree")
-    parser.add_argument("--no-bolt", action="store_true", help="Start without an initial prompt")
+    parser.add_argument("--no-bolt", action="store_true", help="Skip automatic /bolt, retaining supplied context")
     parser.add_argument("--dry-run", action="store_true", help="Print planned commands without executing")
     args = parser.parse_args()
 
@@ -229,48 +229,73 @@ def main() -> int:
     else:
         git_wt_cmd = ["git", "worktree", "add", "-b", args.branch, str(worktree_path), base]
 
-    harness = args.harness
-    if harness is None and args.resume and existing_wt is not None:
+    remembered = None
+    if existing_wt is not None:
         marker = harness_file(existing_wt)
         if marker.exists():
-            harness = marker.read_text().strip()
-    if harness is None:
+            remembered = marker.read_text().strip()
+
+    harness = args.harness
+    if harness is None and args.resume:
+        harness = remembered
+    use_default = harness is None
+    if use_default:
         harness = os.environ.get("AGENT_WORKTREE_HARNESS", "agy")
     if harness not in ("agy", "codex"):
         parser.error(f"invalid harness {harness!r}, expected agy or codex")
 
+    has_context = bool(args.context or args.issue)
+    pending = "send_required" if has_context else "none"
     if not args.dry_run:
-        for executable in (harness, args.mux, "direnv"):
-            if not shutil.which(executable):
-                parser.error(f"missing executable: {executable}")
+        if not shutil.which(args.mux):
+            parser.error(f"missing executable: {args.mux}")
         sessions = rex_sessions(repo_root)
         if existing_wt is not None:
             saved = session_file(existing_wt)
             session_id = saved.read_text().strip() if saved.exists() else None
             for session in sessions:
                 if session_id and session["session_id"] == session_id:
+                    if remembered not in ("agy", "codex"):
+                        parser.error("cannot verify running worker harness")
+                    if args.harness and args.harness != remembered:
+                        parser.error(f"running worker uses {remembered}, requested {args.harness}")
                     print(json.dumps({
                         "status": "already_running",
                         "mux": args.mux,
                         "session_id": session_id,
                         "session_name": session["label"],
                         "worktree_path": str(existing_wt),
+                        "branch": args.branch,
+                        "harness": remembered,
+                        "handoff": pending,
                     }, indent=2))
                     return 0
         if any(s["label"] == session_name for s in sessions):
             parser.error(f"Rex session label {session_name!r} is in use by an unverified session. "
                          "Inspect it before choosing another name.")
 
+    if use_default:
+        other = "codex" if harness == "agy" else "agy"
+        if not shutil.which(harness) and shutil.which(other):
+            if args.model:
+                parser.error(f"{harness} unavailable, choose --harness explicitly with --model")
+            print(f"{harness} unavailable, using {other}", file=sys.stderr)
+            harness = other
+    if not args.dry_run:
+        for executable in (harness, "direnv"):
+            if not shutil.which(executable):
+                parser.error(f"missing executable: {executable}")
+
     model = DEFAULT_MODEL if harness == "agy" else ""
     if args.model is not None:
         model = args.model.strip()
     mode = "resume" if args.resume else "plain"
     prompt = ""
-    if not args.resume and not args.no_bolt:
-        if harness == "agy":
+    if not args.resume:
+        if harness == "agy" and not args.no_bolt:
             mode = "bolt"
             prompt = f"/bolt {unit}"
-        elif args.context or args.issue:
+        elif has_context:
             mode = "prompt"
         if args.issue:
             title = args.issue_title.strip() or fetch_issue_title(args.issue, repo_root)
@@ -280,7 +305,8 @@ def main() -> int:
             prompt = f"{prompt} — {args.context}" if prompt else args.context
 
     shell_cmd = build_shell_command(harness, model, mode, prompt)
-    worker = {"harness": harness, "mode": mode, "model": model}
+    worker = {"harness": harness, "mode": mode, "model": model,
+              "handoff": pending if args.resume or not has_context else "startup"}
 
     build_mux_cmd, launch_mux = MUX_BACKENDS[args.mux]
     mux_cmd = build_mux_cmd(session_name, window_label, worktree_path, shell_cmd)

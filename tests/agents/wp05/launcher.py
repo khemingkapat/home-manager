@@ -49,6 +49,63 @@ class LauncherTest(unittest.TestCase):
         self.check_plan("agy", AGY, "--no-bolt")
         self.check_plan("codex", ["codex"], "--harness", "codex", "--no-bolt")
 
+    def test_discussion_prompt(self):
+        context = "Discuss scope only. What's open? $HOME"
+        for harness, command in (("agy", AGY + ["-i"]), ("codex", ["codex", "--"])):
+            with self.subTest(harness=harness):
+                self.check_plan(harness, command + [context], "--harness", harness,
+                                "--no-bolt", "--context", context)
+
+    def fake_rex(self):
+        rex = self.root / "rex"
+        rex.write_text("""#!/bin/sh
+case "$1" in
+ ls) echo '{"sessions":[]}' ;;
+ new) echo '{"session_id":"fixture"}' ;;
+ *) exit 1 ;;
+esac
+""")
+        rex.chmod(0o755)
+        return rex
+
+    def test_no_worker(self):
+        self.fake_rex()
+        result = self.launch()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("missing executable: agy", result.stderr)
+        self.assertFalse((self.root / ".worktrees").exists())
+
+    def test_only_agy(self):
+        self.check_single_worker("codex", "agy")
+
+    def test_only_codex(self):
+        self.check_single_worker("agy", "codex")
+
+    def check_single_worker(self, missing, available):
+        self.env["AGENT_WORKTREE_HARNESS"] = missing
+        for name in ("direnv", available):
+            (self.root / name).symlink_to("/bin/true")
+        self.fake_rex()
+        model = self.launch("--model", "specific")
+        self.assertNotEqual(model.returncode, 0)
+        self.assertIn("--harness", model.stderr)
+        rejected = self.launch("--harness", missing)
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertIn(missing, rejected.stderr)
+        self.assertFalse((self.root / ".worktrees").exists())
+        for flags in (("--dry-run",), ()):
+            result = self.launch("--no-bolt", "--context", "Discuss sample", *flags)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            plan = json.loads(result.stdout)
+            self.assertEqual(plan["harness"], available)
+            self.assertEqual(plan["handoff"], "startup")
+            self.assertIn(missing, result.stderr)
+        (self.root / available).unlink()
+        (self.root / missing).symlink_to("/bin/true")
+        resume = self.launch("--resume")
+        self.assertNotEqual(resume.returncode, 0)
+        self.assertIn(available, resume.stderr)
+
     def test_codex_plain(self):
         self.check_plan("codex", ["codex"], "--harness", "codex")
 
@@ -71,26 +128,28 @@ class LauncherTest(unittest.TestCase):
         # Real Git worktree via the launcher, disposable stand-ins for terminal tools.
         for name in ("direnv", "agy", "codex"):
             (self.root / name).symlink_to("/bin/true")
-        rex = self.root / "rex"
-        rex.write_text("""#!/bin/sh
-case "$1" in
- ls) echo '{"sessions":[]}' ;;
- new) echo '{"session_id":"fixture"}' ;;
- *) exit 1 ;;
-esac
-""")
-        rex.chmod(0o755)
+        rex = self.fake_rex()
         launch = self.launch("--harness", "codex")
         self.assertEqual(launch.returncode, 0, launch.stderr)
         result = json.loads(launch.stdout)
         self.assertEqual(result["status"], "launched")
+        self.assertEqual(result["handoff"], "none")
         self.check_plan("codex", ["codex", "resume", "--last"], "--resume")
         self.check_plan("agy", ["agy", "-c", *AGY[1:]], "--resume", "--harness", "agy")
+        resume = self.launch("--resume", "--context", "Discuss sample")
+        self.assertEqual(json.loads(resume.stdout)["handoff"], "send_required")
         existing = {"sessions": [{"label": result["session_name"], "session_id": "fixture"}]}
         rex.write_text("#!/bin/sh\necho '" + json.dumps(existing) + "'\n")
+        (self.root / "codex").unlink()
         again = self.launch("--resume")
         self.assertEqual(json.loads(again.stdout)["status"], "already_running")
 
+        reuse = self.launch("--context", "Discuss sample")
+        self.assertEqual(json.loads(reuse.stdout)["handoff"], "send_required")
+        self.assertEqual(json.loads(reuse.stdout)["harness"], "codex")
+        mismatch = self.launch("--harness", "agy")
+        self.assertNotEqual(mismatch.returncode, 0)
+        self.assertIn("codex", mismatch.stderr)
         renamed = self.launch("--name", "another-session")
         self.assertEqual(json.loads(renamed.stdout)["status"], "already_running")
         unrelated = subprocess.run(
