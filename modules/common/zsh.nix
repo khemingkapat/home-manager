@@ -90,6 +90,9 @@
 
     # ── initExtra: runs at the end of the generated .zshrc ───────────────────
     initContent = ''
+      # Unblock `repeat` CLI command (zsh treats `repeat` as a reserved word by default)
+      disable -r repeat
+
       export PATH="$HOME/.local/bin:$PATH"
 
       # ── Completion behaviour ─────────────────────────────────────────────────
