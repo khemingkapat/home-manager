@@ -4,6 +4,7 @@
 
 ## 1. Interaction & Decision Cadence
 - **Discuss before mutating:** For multi-file, architectural, OS-level, or cross-repo tasks, inspect first, present a concise plan/roadmap with open decisions, and wait for explicit approval before editing code, running mutations, or spawning worktrees. *(Skip this pause only for trivial, unambiguous requests.)*
+- **Decision rubric (AI-era):** When recommending or making design choices, apply three criteria in order: (1) close only the stated gap—avoid speculative bloat; (2) reuse existing components by default unless there is a concrete reason to separate (e.g., limiting failure blast radius or avoiding awkward coupling); (3) choose the lowest **real migration cost** (often a reversible middle seam)—disregard raw LOC effort (10 vs. 1,000 lines is ~1 prompt in the coding-agent era) and weight persistent state/schemas, external contracts, and coupling as the actual cost.
 - **Pilot before batch:** For repetitive formatting, chart, template, or multi-file rewrites, apply to 1 representative item first for visual/manual verification before rolling out across the rest.
 - **Stay strictly scoped:** Do not crawl unrelated repositories in `~/workspace` when troubleshooting a focused problem; ask if context is missing.
 
