@@ -21,8 +21,8 @@ Run the command matching the current phase only after the work succeeds. Use con
 2. Send the draft and project constraints to a fresh audit-spec reviewer without planning chat. Resolve findings. Record `aidlc audit-spec --evidence "…"`. Present the revision and scope for A+B.
 3. After A+B, give a fresh test engineer the approved requirements, public interfaces and test conventions. Run tests and show expected failure for the intended reason. Record `aidlc tests --test PATH … --evidence "…"`. Have a different reviewer run audit-tests. On acceptance run `aidlc audit-tests --evidence "…"` to lock the exact tested files. Present negative proof and lock list at C.
 4. After C, give a fresh implementer the approved specification, interfaces and locked commands. Record implementation with `aidlc implement --evidence "…"`. Rerun the previously failing tests. Record `aidlc green --evidence "…"`. Fix production code only.
-5. Run `aidlc check`. A fresh verifier must execute verify and independently inspect all acceptance criteria, changed files, build and test results. Record `aidlc verify --evidence "…"` only for passing results. Present the before/after summary, scope, integrity and empirical receipts at D.
-6. After D, close with `aidlc close --evidence "…"`. Update the project Bolt Log, unit index and decisions where applicable. Preserve separate unsigned local commits for approved tracked spec, locked tests, implementation and closure. Push, PR and merge require separate human confirmation.
+5. Run `aidlc check`. A fresh verifier must execute verify and independently inspect all acceptance criteria, changed files, build and test results. Record `aidlc verify --evidence "…"` only for passing results. Present the before/after summary, scope, integrity and empirical receipts at D. On a feature branch with a Git remote, push the branch (`git push -u origin HEAD`) and open a Draft PR (`gh pr create --draft` with the summary and receipts — or `git push` to update an existing Draft PR), then launch `poll-wait --preset gh-pr-merge <PR_NUMBER>` in the background and wait for merge instead of asking for an in-chat Gate D approval card. Keep the in-chat Gate D card only for local-only repos without a remote.
+6. When the PR merges (via `poll-wait` wakeup or user signal), record `aidlc d --actor chat --revision TOKEN --evidence "PR #<N> merged"` and `aidlc close --evidence "PR #<N> merged"`, update the project Bolt Log, unit index and decisions where applicable, and run `/post-merge-cleanup`. If the PR is closed without merge, pause and ask the user. Preserve separate unsigned local commits for approved tracked spec, locked tests, implementation and closure. Never merge a PR without explicit human confirmation.
 
 At each gate, consult status and wait for the configured decision channel. If the channel is unavailable, pause. Never edit state, manifests or receipts to simulate a transition.
 
@@ -35,7 +35,7 @@ Read `aidlc status` immediately before asking. If `decision_by` is `chat`, use t
 | --- | --- |
 | A+B | Approve and write tests · Revise the plan · Show the spec · Pause |
 | C | Approve and implement · Revise tests · Show the failed test output · Pause |
-| D | Accept and close locally · Request fixes · Show verification evidence · Pause |
+| D *(local-only repos without a remote)* | Accept and close locally · Request fixes · Show verification evidence · Pause |
 
 Only an explicit approval advances a human gate. Record `aidlc GATE --actor chat --revision TOKEN --evidence "user selection"` using the shown revision and lowercase gate (ab, c, d). This records a reported decision, not independent identity verification. Never treat silence, a question or a request for details as consent. For delegated gates, record the independent review result with `--actor agent`. Never label that a chat decision.
 
