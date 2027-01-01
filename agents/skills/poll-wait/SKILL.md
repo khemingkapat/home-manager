@@ -25,6 +25,7 @@ PW=poll-wait
 | What You Are Waiting For | Command (Use This Exact Preset) | Why Not Hand-Roll `--cmd` |
 | :--- | :--- | :--- |
 | **GitHub PR checks** | `"$PW" --preset gh-pr <PR_NUMBER>` | Handles `gh pr checks` exit code `8` (pending) vs `0` (pass) vs fail |
+| **GitHub PR merge** | `"$PW" --preset gh-pr-merge <PR_NUMBER>` | Polls `gh pr view` slowly while Draft (180s), faster once Ready (60s), wakes on `MERGED` (`0`) or `CLOSED` (`2`), ignores transient network errors |
 | **GitHub CI after a push / commit** | `"$PW" --preset gh-commit HEAD` *(or `<ref\|SHA>`)* | `gh run list --commit` silently returns `[]` on short SHAs; preset resolves full 40-char SHA and watches all workflows |
 | **Single GitHub Actions run ID** | `"$PW" --preset gh-run <RUN_ID>` | Handles `skipped`/`neutral` conclusions without false failure |
 | **Slurm batch job** | `"$PW" --preset slurm <JOB_ID>` | `squeue` drops finished jobs immediately; preset uses `slurm_ctl.sh` or `sacct`→`squeue` fallback |
