@@ -1124,26 +1124,16 @@ class TestAC6NixModuleEvaluation(unittest.TestCase):
             (
                 "enable_with_empty_repos",
                 "{ agents.boltLoop = { enable = true; repos = []; }; }",
+                "repos",
             ),
             (
                 "cmd_without_judgeCmd",
                 '{ agents.boltLoop = { enable = true; repos = [ "/tmp/r" ]; judge = "cmd"; judgeCmd = null; }; }',
+                "judgeCmd",
             ),
         ]
-        for label, module_expr in invalid_cases:
+        for label, module_expr, expected_option in invalid_cases:
             with self.subTest(case=label):
-                assertions_expr = f"""
-                let f = builtins.getFlake ("path:" + toString ./.);
-                    cfg = (f.homeConfigurations.khemi.extendModules {{
-                      modules = [ {module_expr} ];
-                    }}).config;
-                in builtins.filter (a: !a.assertion) cfg.assertions
-                """
-                res_assert = self._nix_eval(["--impure", "--json", "--expr", assertions_expr])
-                self.assertEqual(res_assert.returncode, 0, res_assert.stderr)
-                failed = json.loads(res_assert.stdout)
-                self.assertTrue(len(failed) >= 1, f"Expected failed assertion for {label}")
-
                 drv_expr = f"""
                 let f = builtins.getFlake ("path:" + toString ./.);
                 in (f.homeConfigurations.khemi.extendModules {{
@@ -1155,6 +1145,16 @@ class TestAC6NixModuleEvaluation(unittest.TestCase):
                     res_drv.returncode,
                     0,
                     f"Expected Nix evaluation failure for invalid config {label}",
+                )
+                self.assertIn(
+                    "Failed assertions:",
+                    res_drv.stderr,
+                    f"Expected 'Failed assertions:' in stderr for {label}: {res_drv.stderr}",
+                )
+                self.assertIn(
+                    expected_option,
+                    res_drv.stderr,
+                    f"Expected option {expected_option!r} in stderr for {label}: {res_drv.stderr}",
                 )
 
 
