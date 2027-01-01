@@ -50,9 +50,8 @@ def start(root, args):
     require(not Path(spec).exists(), "existing spec requires explicit review before import")
     require(Path(spec).resolve() == root / spec, "spec path contains symlink")
     require(args.mode == "strict" or args.authorization.strip(), "missing delegation authorization")
-    require(not args.intermediate or args.mode == "milestone", "only milestone can be intermediate")
     return dict(unit=unit, phase="gap", mode=args.mode, authorization=args.authorization,
-                intermediate=args.intermediate, root=str(root), baseline=git("rev-parse", "HEAD"),
+                root=str(root), baseline=git("rev-parse", "HEAD"),
                 branch=git("symbolic-ref", "--short", "HEAD"), spec=spec, locked={}, history=[])
 
 
@@ -67,7 +66,9 @@ def revision(state):
 
 
 def decision(state):
-    if state["mode"] == "strict" or (state["phase"] == "d" and not state["intermediate"]):
+    if state["mode"] == "strict" or state["phase"] == "d" or (
+        state["mode"] == "plan-approved" and state["phase"] == "ab"
+    ):
         return "chat"
     return "agent"
 
@@ -225,9 +226,8 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     init = sub.add_parser("start")
     init.add_argument("unit")
-    init.add_argument("--mode", choices=["strict", "milestone", "autonomous"], default="strict")
+    init.add_argument("--mode", choices=["strict", "plan-approved", "autonomous"], default="strict")
     init.add_argument("--authorization", default="", help="User-approved scope for delegated checks")
-    init.add_argument("--intermediate", action="store_true", help="Unit inside a larger approved milestone")
     redo = sub.add_parser("reopen", help="Record a user-requested revision and invalidate later work")
     redo.add_argument("--to", choices=["spec", "tests", "implement"], required=True)
     redo.add_argument("--revision", required=True)

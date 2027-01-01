@@ -37,24 +37,23 @@ class Lifecycle(unittest.TestCase):
         self.gate("ab", "chat")
 
     def test_delegation_requires_scope(self):
-        for mode in ("milestone", "autonomous"):
+        for mode in ("plan-approved", "autonomous"):
             self.cli("start", "demo", "--mode", mode, fail="authorization")
-        self.cli("start", "demo", "--mode", "autonomous", "--authorization", "human scope",
-                 "--intermediate", fail="milestone")
 
-    def cycle(self, mode, intermediate=False):
+    def cycle(self, mode):
         options = ["--mode", mode]
         if mode != "strict":
             options.extend(["--authorization", "human scope"])
-        if intermediate:
-            options.append("--intermediate")
         main = self.repo.cwd / "main.py"
         main.write_text("result = 0\n")
         self.repo.git("add", "src/main.py")
         self.repo.git("commit", "--no-gpg-sign", "-qm", "existing behavior")
         self.repo.plan(*options)
-        actor = "chat" if mode == "strict" else "agent"
-        self.gate("ab", actor)
+        ab_actor = "chat" if mode in ("strict", "plan-approved") else "agent"
+        c_actor = "chat" if mode == "strict" else "agent"
+        if ab_actor == "chat":
+            self.gate("ab", "agent", reject=True)
+        self.gate("ab", ab_actor)
         test = self.repo.cwd / "test.py"
         original = "from main import result\nassert result == 42\n"
         test.write_text(original)
@@ -69,9 +68,9 @@ class Lifecycle(unittest.TestCase):
             test.write_text("assert True\n")
             self.repo.git("add", "src/test.py")
             test.write_text(original)
-            self.gate("c", actor, reject=True)
+            self.gate("c", c_actor, reject=True)
             self.repo.git("add", "src/test.py")
-        self.gate("c", actor)
+        self.gate("c", c_actor)
         main.write_text("result = 42\n")
         self.cli("implement", "--evidence", "Implemented result")
         subprocess.run([sys.executable, "-B", test], check=True)
@@ -89,9 +88,8 @@ class Lifecycle(unittest.TestCase):
             main.chmod(permissions ^ 0o100)
             self.gate("d", "chat", reject=True)
             main.chmod(permissions)
-        if not intermediate:
-            self.gate("d", "agent", reject=True)
-        self.gate("d", "agent" if intermediate else "chat")
+        self.gate("d", "agent", reject=True)
+        self.gate("d", "chat")
         manifest = self.repo.root / ".aidlc/gate_c_demo.manifest"
         saved = manifest.read_bytes()
         closed = self.cli("close", "--evidence", "Recorded outcome")
@@ -120,11 +118,8 @@ class Lifecycle(unittest.TestCase):
     def test_strict(self):
         self.cycle("strict")
 
-    def test_milestone(self):
-        self.cycle("milestone")
-
-    def test_intermediate_milestone(self):
-        self.cycle("milestone", intermediate=True)
+    def test_plan_approved(self):
+        self.cycle("plan-approved")
 
     def test_autonomous(self):
         self.cycle("autonomous")

@@ -7,7 +7,7 @@ description: Coordinate a full sequential AI-DLC unit with independent audits, l
 
 The coordinator owns the CLI. Standalone skills never advance it. Start with `aidlc status` in the intended worktree. Read project instructions and any existing project context, unit index, working agreement and decisions. If active, recover the recorded unit, branch, mode, revision, evidence and next step. Stop on conflicts or legacy-only state. Never invent approvals from prior conversation summaries.
 
-For new work resolve the approved branch and scope. Use the managed worktree launcher for isolation. Follow repo branching rules. Run `aidlc start UNIT` (strict by default). For delegated work pass `--mode milestone` or `--mode autonomous` and `--authorization "approved scope and boundary"`. For units inside an approved milestone use `--intermediate` except on its last unit. Never change mode to bypass a paused gate.
+For new work resolve the approved branch and scope. Use the managed worktree launcher for isolation. Follow repo branching rules. Run `aidlc start UNIT` (`strict` by default: human approval at A+B, C and D). For delegated work pass `--mode plan-approved` (human approval at A+B and D; agent at C) or `--mode autonomous` (agent at A+B and C; human local code review at D) with `--authorization "approved scope and boundary"`. In `autonomous` mode, resolve design choices using the global Decision Rubric and record the rationale in the spec; pause and escalate only if (1) the goal is missing or contradictory, (2) the change affects state outside the local Git branch, or (3) three attempts fail. Never change mode to bypass a paused gate.
 
 ## Context boundaries
 
