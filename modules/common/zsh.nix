@@ -92,6 +92,9 @@
     initContent = ''
       export PATH="$HOME/.local/bin:$PATH"
 
+      # Unblock zsh's built-in `repeat` reserved word so the `repeat` CLI resolves via PATH.
+      disable -r repeat 2>/dev/null || true
+
       # ── Completion behaviour ─────────────────────────────────────────────────
       zstyle ':completion:*' menu select
       zstyle ':completion:*' matcher-list 'm:{a-z}={A-Za-z}'
